@@ -1,5 +1,6 @@
 package com.example.data
 
+import com.example.data.bank.BankRegistry
 import com.example.model.ExamTrack
 import com.example.model.LawAct
 
@@ -91,10 +92,14 @@ object BcsRegistry {
 
     fun findById(id: String): LawAct? = allSubjects.find { it.id == id }
 
-    fun findUnitAnywhere(id: String): LawAct? = ActsRegistry.findById(id) ?: findById(id)
+    fun findUnitAnywhere(id: String): LawAct? =
+        ActsRegistry.findById(id) ?: findById(id) ?: BankRegistry.findById(id)
 
-    fun unitsForTrack(track: ExamTrack): List<LawAct> =
-        if (track == ExamTrack.BAR_COUNCIL) ActsRegistry.allActs else allSubjects
+    fun unitsForTrack(track: ExamTrack): List<LawAct> = when (track) {
+        ExamTrack.BAR_COUNCIL -> ActsRegistry.allActs
+        ExamTrack.BCS_PRELIM -> allSubjects
+        ExamTrack.BANK_JOB -> BankRegistry.allSubjects
+    }
 
     fun classifySubject(rawSubject: String, questionHint: String = ""): String {
         val hay = "$rawSubject $questionHint".lowercase()

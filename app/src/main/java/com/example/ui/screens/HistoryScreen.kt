@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -63,6 +64,7 @@ fun HistoryScreen(
     selectedTrack: ExamTrack,
     barCount: Int,
     bcsCount: Int,
+    bankCount: Int,
     strings: UiStrings,
     onSelectTrack: (ExamTrack) -> Unit,
     onOpenAttempt: (ExamAttempt) -> Unit,
@@ -81,12 +83,18 @@ fun HistoryScreen(
                 .fillMaxWidth()
                 .widthIn(max = 680.dp)
                 .padding(horizontal = 16.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             FilterChip(
                 selected = selectedTrack == ExamTrack.BAR_COUNCIL,
                 onClick = { onSelectTrack(ExamTrack.BAR_COUNCIL) },
-                label = { Text("${strings.trackBarCouncil} ($barCount)") },
+                label = {
+                    Text(
+                        "${if (strings.isBn) "বার" else "Bar"} ($barCount)",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
                 modifier = Modifier
                     .weight(1f)
                     .testTag("history_track_bar"),
@@ -98,10 +106,34 @@ fun HistoryScreen(
             FilterChip(
                 selected = selectedTrack == ExamTrack.BCS_PRELIM,
                 onClick = { onSelectTrack(ExamTrack.BCS_PRELIM) },
-                label = { Text("${strings.trackBcsPrelim} ($bcsCount)") },
+                label = {
+                    Text(
+                        "${if (strings.isBn) "বিসিএস" else "BCS"} ($bcsCount)",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
                 modifier = Modifier
                     .weight(1f)
                     .testTag("history_track_bcs"),
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                )
+            )
+            FilterChip(
+                selected = selectedTrack == ExamTrack.BANK_JOB,
+                onClick = { onSelectTrack(ExamTrack.BANK_JOB) },
+                label = {
+                    Text(
+                        "${strings.trackBankJob} ($bankCount)",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("history_track_bank"),
                 colors = FilterChipDefaults.filterChipColors(
                     selectedContainerColor = MaterialTheme.colorScheme.primary,
                     selectedLabelColor = MaterialTheme.colorScheme.onPrimary

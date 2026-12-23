@@ -393,10 +393,21 @@ fun AboutSettingsScreen(
                                 style = MaterialTheme.typography.titleSmall
                             )
                         }
+                        val activeTrackLabel = when (state.activeTrack) {
+                            ExamTrack.BAR_COUNCIL -> if (strings.isBn) "বার কাউন্সিল" else "Bar Council"
+                            ExamTrack.BCS_PRELIM -> if (strings.isBn) "বিসিএস প্রিলিমিনারি" else "BCS Prelim"
+                            ExamTrack.BANK_JOB -> strings.trackBankJob
+                        }
                         Text(
-                            text = "Bar Council: ${state.allQuestions.size} (${state.customQuestionCount} custom) • BCS: ${state.bcsQuestions.size} (${state.bcsSyncedQuestionCount} synced/AI)",
+                            text = "Bar: ${state.allQuestions.size} (${state.customQuestionCount} custom) • BCS: ${state.bcsQuestions.size} (${state.bcsSyncedQuestionCount} synced/AI) • Bank: ${state.bankQuestions.size} (${state.bankCustomQuestionCount} custom/AI)",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = if (strings.isBn) "ডিফল্ট ইমপোর্ট ট্র্যাক: $activeTrackLabel"
+                            else "Imports default to active track: $activeTrackLabel",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = BrassGold
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -419,8 +430,11 @@ fun AboutSettingsScreen(
                             }
                             OutlinedButton(
                                 onClick = {
-                                    val fname = if (state.activeTrack == ExamTrack.BCS_PRELIM)
-                                        "bcs_prelim_mcqs.json" else "bd_bar_council_mcqs.json"
+                                    val fname = when (state.activeTrack) {
+                                        ExamTrack.BCS_PRELIM -> "bcs_prelim_mcqs.json"
+                                        ExamTrack.BANK_JOB -> "bd_bank_job_mcqs.json"
+                                        ExamTrack.BAR_COUNCIL -> "bd_bar_council_mcqs.json"
+                                    }
                                     jsonExporter.launch(fname)
                                 },
                                 modifier = Modifier
@@ -478,9 +492,11 @@ fun AboutSettingsScreen(
                                 .testTag("reset_all_seen_button")
                         ) {
                             Text(
-                                if (state.activeTrack == ExamTrack.BCS_PRELIM) {
-                                    if (strings.isBn) "সব ১০টি বিসিএস বিষয় রিসেট করুন" else "Reset All 10 BCS Subjects"
-                                } else strings.resetAllSeen
+                                when (state.activeTrack) {
+                                    ExamTrack.BCS_PRELIM -> if (strings.isBn) "সব ১০টি বিসিএস বিষয় রিসেট করুন" else "Reset All 10 BCS Subjects"
+                                    ExamTrack.BANK_JOB -> if (strings.isBn) "সব ৬টি ব্যাংক বিষয় রিসেট করুন" else "Reset All 6 Bank Subjects"
+                                    ExamTrack.BAR_COUNCIL -> strings.resetAllSeen
+                                }
                             )
                         }
                     }
@@ -525,12 +541,19 @@ fun AboutSettingsScreen(
             title = { Text(strings.resetConfirmTitle) },
             text = {
                 Text(
-                    if (state.activeTrack == ExamTrack.BCS_PRELIM) {
-                        if (strings.isBn) "সব ১০টি বিসিএস বিষয়ের সমাধানকৃত প্রশ্ন হিস্ট্রি রিসেট করতে চান?"
-                        else "Reset seen/attempted tracking for all 10 BCS subjects? This cannot be undone."
-                    } else {
-                        if (strings.isBn) "সব ৭টি আইনের সমাধানকৃত প্রশ্ন হিস্ট্রি রিসেট করতে চান?"
-                        else "Reset seen/attempted tracking for all 7 Acts? This cannot be undone."
+                    when (state.activeTrack) {
+                        ExamTrack.BCS_PRELIM -> {
+                            if (strings.isBn) "সব ১০টি বিসিএস বিষয়ের সমাধানকৃত প্রশ্ন হিস্ট্রি রিসেট করতে চান?"
+                            else "Reset seen/attempted tracking for all 10 BCS subjects? This cannot be undone."
+                        }
+                        ExamTrack.BANK_JOB -> {
+                            if (strings.isBn) "সব ৬টি ব্যাংক বিষয়ের সমাধানকৃত প্রশ্ন হিস্ট্রি রিসেট করতে চান?"
+                            else "Reset seen/attempted tracking for all 6 Bank Job subjects? This cannot be undone."
+                        }
+                        ExamTrack.BAR_COUNCIL -> {
+                            if (strings.isBn) "সব ৭টি আইনের সমাধানকৃত প্রশ্ন হিস্ট্রি রিসেট করতে চান?"
+                            else "Reset seen/attempted tracking for all 7 Acts? This cannot be undone."
+                        }
                     }
                 )
             },

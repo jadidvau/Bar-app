@@ -1,8 +1,10 @@
 package com.example.data
 
 import android.content.Context
+import com.example.data.bank.BankRegistry
 import com.example.model.AppLanguage
 import com.example.model.AttemptQuestionRecord
+import com.example.model.BankCategory
 import com.example.model.ExamAttempt
 import com.example.model.ExamMode
 import com.example.model.ExamTrack
@@ -19,6 +21,10 @@ class AppStorage(private val context: Context) {
     private val bcsHistoryFile = File(context.filesDir, "bcs_history.json")
     private val bcsSeenIdsFile = File(context.filesDir, "bcs_seen_ids.txt")
     private val bcsSeenFpsFile = File(context.filesDir, "bcs_seen_fps.txt")
+    private val bankQuestionsFile = File(context.filesDir, "bank_questions.json")
+    private val bankHistoryFile = File(context.filesDir, "bank_history.json")
+    private val bankSeenIdsFile = File(context.filesDir, "bank_seen_ids.txt")
+    private val bankSeenFpsFile = File(context.filesDir, "bank_seen_fps.txt")
     private val lastPdfTextFile = File(context.filesDir, "last_pdf_text.txt")
 
     fun loadDarkMode(): Boolean = prefs.getBoolean("dark_mode", false)
@@ -53,6 +59,13 @@ class AppStorage(private val context: Context) {
 
     fun loadBcsSeenFingerprints(): Set<String> = readLinesAsSet(bcsSeenFpsFile)
     fun saveBcsSeenFingerprints(fps: Set<String>) = writeSetAsLines(bcsSeenFpsFile, fps)
+
+    // Large-capacity file-backed sets for Bank Job track
+    fun loadBankSeenQuestions(): Set<String> = readLinesAsSet(bankSeenIdsFile)
+    fun saveBankSeenQuestions(ids: Set<String>) = writeSetAsLines(bankSeenIdsFile, ids)
+
+    fun loadBankSeenFingerprints(): Set<String> = readLinesAsSet(bankSeenFpsFile)
+    fun saveBankSeenFingerprints(fps: Set<String>) = writeSetAsLines(bankSeenFpsFile, fps)
 
     fun loadBcsLastSyncMillis(): Long = prefs.getLong("bcs_last_sync_millis", 0L)
     fun saveBcsLastSyncMillis(ts: Long) = prefs.edit().putLong("bcs_last_sync_millis", ts).apply()
@@ -91,11 +104,25 @@ class AppStorage(private val context: Context) {
         }
     }
 
+    fun loadBankQuestions(): List<McqQuestion> = runCatching {
+        if (!bankQuestionsFile.exists()) return emptyList()
+        parseQuestionsJson(bankQuestionsFile.readText(Charsets.UTF_8), markCustom = true, defaultTrack = ExamTrack.BANK_JOB)
+    }.getOrDefault(emptyList())
+
+    fun saveBankQuestions(list: List<McqQuestion>) {
+        runCatching {
+            bankQuestionsFile.writeText(exportQuestionsToJson(list, pretty = false), Charsets.UTF_8)
+        }
+    }
+
     fun loadHistory(): List<ExamAttempt> = loadHistoryFromFile(examHistoryFile, ExamTrack.BAR_COUNCIL)
     fun saveHistory(history: List<ExamAttempt>) = saveHistoryToFile(examHistoryFile, history)
 
     fun loadBcsHistory(): List<ExamAttempt> = loadHistoryFromFile(bcsHistoryFile, ExamTrack.BCS_PRELIM)
     fun saveBcsHistory(history: List<ExamAttempt>) = saveHistoryToFile(bcsHistoryFile, history)
+
+    fun loadBankHistory(): List<ExamAttempt> = loadHistoryFromFile(bankHistoryFile, ExamTrack.BANK_JOB)
+    fun saveBankHistory(history: List<ExamAttempt>) = saveHistoryToFile(bankHistoryFile, history)
 
     private fun loadHistoryFromFile(file: File, defaultTrack: ExamTrack): List<ExamAttempt> = runCatching {
         if (!file.exists()) return emptyList()
@@ -224,6 +251,8 @@ class AppStorage(private val context: Context) {
             o.put("explanationBn", q.explanationBn)
             o.put("track", q.track.name)
             if (q.bcsBatch.isNotEmpty()) o.put("bcsBatch", q.bcsBatch)
+            if (q.bankCategory.isNotEmpty()) o.put("bankCategory", q.bankCategory)
+            if (q.examTag.isNotEmpty()) o.put("examTag", q.examTag)
             arr.put(o)
         }
         return if (pretty) arr.toString(2) else arr.toString()
@@ -245,6 +274,7 @@ class AppStorage(private val context: Context) {
         }
         val validBarIds = ActsRegistry.allActs.map { it.id }.toSet()
         val validBcsIds = BcsRegistry.allSubjectIds
+        val validBankIds = BankRegistry.allSubjectIds
         val result = mutableListOf<McqQuestion>()
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
@@ -258,11 +288,15 @@ class AppStorage(private val context: Context) {
                 ExamTrack.valueOf(o.optString("track", defaultTrack.name))
             }.getOrDefault(defaultTrack)
             val actIdRaw = o.optString("actId", o.optString("subject", ""))
-            val actId = if (track == ExamTrack.BCS_PRELIM) {
-                if (actIdRaw in validBcsIds) actIdRaw else BcsRegistry.classifySubject(actIdRaw, qEn)
-            } else {
-                if (actIdRaw in validBarIds) actIdRaw else "cpc_1908"
+            val actId = when (track) {
+                ExamTrack.BCS_PRELIM -> if (actIdRaw in validBcsIds) actIdRaw else BcsRegistry.classifySubject(actIdRaw, qEn)
+                ExamTrack.BANK_JOB -> if (actIdRaw in validBankIds) actIdRaw else BankRegistry.classifySubject(actIdRaw, qEn)
+                ExamTrack.BAR_COUNCIL -> if (actIdRaw in validBarIds) actIdRaw else "cpc_1908"
             }
+            val rawBankCat = o.optString("bankCategory", o.optString("bank_category", "")).trim()
+            val bankCat = if (track == ExamTrack.BANK_JOB) {
+                if (rawBankCat.isNotEmpty()) BankRegistry.classifyCategory(rawBankCat) else BankCategory.COMBINED_BANK.id
+            } else rawBankCat
             val id = o.optString("id", "").ifBlank { "custom_${System.currentTimeMillis()}_$i" }
             val expEn = o.optString("explanationEn", o.optString("explanation", "")).trim()
             val expBn = o.optString("explanationBn", expEn).trim()
@@ -284,7 +318,9 @@ class AppStorage(private val context: Context) {
                     explanationBn = expBn,
                     isCustom = markCustom,
                     track = track,
-                    bcsBatch = o.optString("bcsBatch", o.optString("bcs_batch", "")).trim()
+                    bcsBatch = o.optString("bcsBatch", o.optString("bcs_batch", "")).trim(),
+                    bankCategory = bankCat,
+                    examTag = o.optString("examTag", o.optString("exam_tag", "")).trim()
                 )
             )
         }
@@ -322,11 +358,15 @@ class AppStorage(private val context: Context) {
             val explanation = cols.getOrNull(6)?.trim().orEmpty()
             val rawUnit = cols.getOrNull(7)?.trim().orEmpty()
             val rawRefOrBatch = cols.getOrNull(8)?.trim().orEmpty()
-            val actId = if (defaultTrack == ExamTrack.BCS_PRELIM) {
-                BcsRegistry.classifySubject(rawUnit, qText)
-            } else {
-                if (rawUnit in validBarIds) rawUnit else "cpc_1908"
+            val rawExamTag = cols.getOrNull(9)?.trim().orEmpty()
+            val actId = when (defaultTrack) {
+                ExamTrack.BCS_PRELIM -> BcsRegistry.classifySubject(rawUnit, qText)
+                ExamTrack.BANK_JOB -> BankRegistry.classifySubject(rawUnit, qText)
+                ExamTrack.BAR_COUNCIL -> if (rawUnit in validBarIds) rawUnit else "cpc_1908"
             }
+            val bankCat = if (defaultTrack == ExamTrack.BANK_JOB) {
+                BankRegistry.classifyCategory(rawRefOrBatch)
+            } else ""
             out.add(
                 McqQuestion(
                     id = "csv_${QuestionDeduplicator.fingerprint(qText)}",
@@ -343,7 +383,9 @@ class AppStorage(private val context: Context) {
                     explanationBn = explanation.ifBlank { "CSV ফাইল থেকে সংগৃহীত।" },
                     isCustom = true,
                     track = defaultTrack,
-                    bcsBatch = if (defaultTrack == ExamTrack.BCS_PRELIM) BcsRegistry.normalizeBatchLabel(rawRefOrBatch) else ""
+                    bcsBatch = if (defaultTrack == ExamTrack.BCS_PRELIM) BcsRegistry.normalizeBatchLabel(rawRefOrBatch) else "",
+                    bankCategory = bankCat,
+                    examTag = if (defaultTrack == ExamTrack.BANK_JOB) rawExamTag.ifBlank { rawRefOrBatch } else ""
                 )
             )
         }

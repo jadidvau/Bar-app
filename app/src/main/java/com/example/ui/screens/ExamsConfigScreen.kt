@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Gavel
@@ -62,6 +63,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.BcsRegistry
 import com.example.data.UiStrings
+import com.example.model.BankCategory
 import com.example.model.DifficultyLevel
 import com.example.model.ExamConfig
 import com.example.model.ExamMode
@@ -82,9 +84,12 @@ fun ExamsConfigScreen(
     onUpdateConfig: ((ExamConfig) -> ExamConfig) -> Unit,
     onStartExam: () -> Unit,
     onStartBcsOfficialMock: () -> Unit,
+    onStartBankOfficialMock: () -> Unit,
     onStartOfflineFallback: () -> Unit,
     onAutoAddQuestions: () -> Unit,
     onSetAutoAddCount: (Int) -> Unit,
+    onSetAutoAddBankCategory: (String) -> Unit,
+    onSetAutoAddDifficulty: (DifficultyLevel) -> Unit,
     onOpenSettingsForKey: () -> Unit,
     onClearAiError: () -> Unit,
     onDismissShortage: () -> Unit,
@@ -93,6 +98,7 @@ fun ExamsConfigScreen(
 ) {
     val track = state.activeTrack
     val isBcs = track == ExamTrack.BCS_PRELIM
+    val isBank = track == ExamTrack.BANK_JOB
     val units = BcsRegistry.unitsForTrack(track)
     val cfg = state.examConfig
     val penaltyText = String.format(Locale.US, "-%.2f", track.defaultNegativePenalty)
@@ -105,13 +111,15 @@ fun ExamsConfigScreen(
     val bcsBatches = remember(state.bcsQuestions) { state.availableBcsBatches() }
 
     val activeUnseenPoolCount = remember(
-        activeQuestionsPool, activeSeenPool, cfg.selectedActIds, cfg.selectedTopics, cfg.selectedBcsBatches, cfg.mode, isBcs
+        activeQuestionsPool, activeSeenPool, cfg.selectedActIds, cfg.selectedTopics,
+        cfg.selectedBcsBatches, cfg.selectedBankCategories, cfg.mode, isBcs, isBank
     ) {
         activeQuestionsPool.count { q ->
             q.actId in cfg.selectedActIds &&
                 q.id !in activeSeenPool &&
                 (cfg.mode != ExamMode.TOPIC_WISE || cfg.selectedTopics.isEmpty() || q.topicEn in cfg.selectedTopics) &&
-                (!isBcs || cfg.selectedBcsBatches.isEmpty() || q.bcsBatch in cfg.selectedBcsBatches)
+                (!isBcs || cfg.selectedBcsBatches.isEmpty() || q.bcsBatch in cfg.selectedBcsBatches) &&
+                (!isBank || cfg.selectedBankCategories.isEmpty() || q.bankCategory in cfg.selectedBankCategories)
         }
     }
 
@@ -136,34 +144,60 @@ fun ExamsConfigScreen(
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             FilterChip(
-                                selected = !isBcs,
+                                selected = track == ExamTrack.BAR_COUNCIL,
                                 onClick = { onSelectTrack(ExamTrack.BAR_COUNCIL) },
-                                leadingIcon = { Icon(Icons.Rounded.Gavel, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                                label = { Text("${strings.trackBarCouncil} (-0.25)", maxLines = 1) },
+                                label = {
+                                    Text(
+                                        if (strings.isBn) "বার" else "Bar Council",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("exams_track_bar_chip"),
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                                    selectedLeadingIconColor = BrassGold
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                                 )
                             )
                             FilterChip(
                                 selected = isBcs,
                                 onClick = { onSelectTrack(ExamTrack.BCS_PRELIM) },
-                                leadingIcon = { Icon(Icons.Rounded.School, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                                label = { Text("${strings.trackBcsPrelim} (-0.50)", maxLines = 1) },
+                                label = {
+                                    Text(
+                                        if (strings.isBn) "বিসিএস" else "BCS Prelim",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("exams_track_bcs_chip"),
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                                    selectedLeadingIconColor = BrassGold
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                )
+                            )
+                            FilterChip(
+                                selected = isBank,
+                                onClick = { onSelectTrack(ExamTrack.BANK_JOB) },
+                                label = {
+                                    Text(
+                                        strings.trackBankJob,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("exams_track_bank_chip"),
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                                 )
                             )
                         }
@@ -182,6 +216,27 @@ fun ExamsConfigScreen(
                                 Text(
                                     text = if (strings.isBn) "অফিশিয়াল ২০০ নম্বর / ১২০ মি. মক (-০.৫০)"
                                     else "Official 200-Mark / 120-Min Mock (-0.50)",
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        if (isBank) {
+                            OutlinedButton(
+                                onClick = onStartBankOfficialMock,
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, BrassGold),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("bank_official_100m_preset_btn")
+                            ) {
+                                Icon(Icons.Rounded.AccountBalance, contentDescription = null, tint = BrassGold, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (strings.isBn) "পূর্ণাঙ্গ ১০০ নম্বর / ৬০ মি. ব্যাংক মক (-০.২৫)"
+                                    else "Official 100-Mark / 60-Min Bank Mock (-0.25)",
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -212,8 +267,8 @@ fun ExamsConfigScreen(
                         ) {
                             listOf(
                                 ExamMode.TOPIC_WISE to strings.modeTopicWise,
-                                ExamMode.FULL_ACT to (if (isBcs) (if (strings.isBn) "একক বিষয়" else "Subject") else strings.modeFullAct),
-                                ExamMode.MULTI_ACT to (if (isBcs) (if (strings.isBn) "পূর্ণাঙ্গ মক" else "Full Mock") else strings.modeMultiAct)
+                                ExamMode.FULL_ACT to (if (isBcs || isBank) (if (strings.isBn) "একক বিষয়" else "Subject") else strings.modeFullAct),
+                                ExamMode.MULTI_ACT to (if (isBcs || isBank) (if (strings.isBn) "পূর্ণাঙ্গ মক" else "Full Mock") else strings.modeMultiAct)
                             ).forEach { (mode, label) ->
                                 val selected = cfg.mode == mode
                                 FilterChip(
@@ -299,6 +354,54 @@ fun ExamsConfigScreen(
                 }
             }
 
+            // Bank Category Filter (BB / Combined / State-Owned / Private)
+            if (isBank) {
+                item {
+                    Card(
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = if (strings.isBn) "ব্যাংক ক্যাটাগরি ফিল্টার" else "Bank Category Filter",
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                FilterChip(
+                                    selected = cfg.selectedBankCategories.isEmpty(),
+                                    onClick = { onUpdateConfig { it.copy(selectedBankCategories = emptySet()) } },
+                                    label = { Text(if (strings.isBn) "সব ব্যাংক (${state.bankTotalUnseen})" else "All (${state.bankTotalUnseen})") },
+                                    modifier = Modifier.testTag("bank_cat_filter_all")
+                                )
+                                BankCategory.entries.forEach { cat ->
+                                    val selected = cat.id in cfg.selectedBankCategories
+                                    val catUnseen = state.bankCategoryUnseenCount(cat.id)
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = {
+                                            onUpdateConfig {
+                                                val next = if (selected) it.selectedBankCategories - cat.id
+                                                else it.selectedBankCategories + cat.id
+                                                it.copy(selectedBankCategories = next)
+                                            }
+                                        },
+                                        label = { Text("${if (strings.isBn) cat.shortBn else cat.shortEn} ($catUnseen)") },
+                                        modifier = Modifier.testTag("bank_cat_filter_${cat.id.lowercase()}")
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // Act / Subject Selection Card
             item {
                 Card(
@@ -313,11 +416,12 @@ fun ExamsConfigScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = if (isBcs) {
-                                    if (cfg.mode == ExamMode.MULTI_ACT) (if (strings.isBn) "বিষয় নির্বাচন করুন" else "Select Subjects")
-                                    else (if (strings.isBn) "একটি বিষয় নির্বাচন করুন" else "Select a Subject")
-                                } else {
-                                    if (cfg.mode == ExamMode.MULTI_ACT) strings.selectActs else strings.selectAct
+                                text = when {
+                                    isBcs -> if (cfg.mode == ExamMode.MULTI_ACT) (if (strings.isBn) "বিষয় নির্বাচন করুন" else "Select Subjects")
+                                        else (if (strings.isBn) "একটি বিষয় নির্বাচন করুন" else "Select a Subject")
+                                    isBank -> if (cfg.mode == ExamMode.MULTI_ACT) (if (strings.isBn) "ব্যাংক বিষয় নির্বাচন করুন" else "Select Bank Subjects")
+                                        else (if (strings.isBn) "একটি ব্যাংক বিষয় নির্বাচন করুন" else "Select a Subject")
+                                    else -> if (cfg.mode == ExamMode.MULTI_ACT) strings.selectActs else strings.selectAct
                                 },
                                 style = MaterialTheme.typography.titleSmall
                             )
@@ -331,7 +435,13 @@ fun ExamsConfigScreen(
                                         },
                                         modifier = Modifier.testTag("select_all_acts_btn")
                                     ) {
-                                        Text(if (isBcs) (if (strings.isBn) "সব ১০টি" else "All 10") else strings.selectAll7)
+                                        Text(
+                                            when {
+                                                isBcs -> if (strings.isBn) "সব ১০টি" else "All 10"
+                                                isBank -> if (strings.isBn) "সব ৬টি" else "All 6"
+                                                else -> strings.selectAll7
+                                            }
+                                        )
                                     }
                                     TextButton(
                                         onClick = { onUpdateConfig { it.copy(selectedActIds = emptySet()) } },
@@ -515,6 +625,42 @@ fun ExamsConfigScreen(
                                 }
                             }
                         }
+                        if (isBank) {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                item {
+                                    FilterChip(
+                                        selected = state.autoAddBankCategory == "ALL",
+                                        onClick = { onSetAutoAddBankCategory("ALL") },
+                                        label = { Text(if (strings.isBn) "সব ব্যাংক" else "All Banks") }
+                                    )
+                                }
+                                items(BankCategory.entries, key = { "ex_ai_${it.id}" }) { cat ->
+                                    FilterChip(
+                                        selected = state.autoAddBankCategory == cat.id,
+                                        onClick = { onSetAutoAddBankCategory(cat.id) },
+                                        label = { Text(if (strings.isBn) cat.shortBn else cat.shortEn) }
+                                    )
+                                }
+                            }
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                listOf(
+                                    DifficultyLevel.MIXED to (if (strings.isBn) "মিশ্র" else "Mixed"),
+                                    DifficultyLevel.EASY to (if (strings.isBn) "সহজ" else "Easy"),
+                                    DifficultyLevel.MEDIUM to (if (strings.isBn) "মাঝারি" else "Medium"),
+                                    DifficultyLevel.HARD to (if (strings.isBn) "কঠিন" else "Hard")
+                                ).forEach { (diff, label) ->
+                                    FilterChip(
+                                        selected = state.autoAddDifficulty == diff,
+                                        onClick = { onSetAutoAddDifficulty(diff) },
+                                        label = { Text(label) }
+                                    )
+                                }
+                            }
+                        }
+
                         OutlinedButton(
                             onClick = onAutoAddQuestions,
                             enabled = !state.autoAddGenerating,
@@ -533,8 +679,13 @@ fun ExamsConfigScreen(
                                 Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = BrassGold, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = if (strings.isBn) "অটো-ফাইন্ড ও ${state.autoAddCount}টি নতুন প্রশ্ন যুক্ত"
-                                    else "Auto-Find & Add ${state.autoAddCount} New Questions",
+                                    text = if (isBank) {
+                                        if (strings.isBn) "অটো-ফাইন্ড ও ${state.autoAddCount}টি নতুন ব্যাংক প্রশ্ন যুক্ত"
+                                        else "Auto-Find & Add ${state.autoAddCount} New Bank Questions"
+                                    } else {
+                                        if (strings.isBn) "অটো-ফাইন্ড ও ${state.autoAddCount}টি নতুন প্রশ্ন যুক্ত"
+                                        else "Auto-Find & Add ${state.autoAddCount} New Questions"
+                                    },
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -565,7 +716,7 @@ fun ExamsConfigScreen(
                                 onValueChange = { txt -> onUpdateConfig { it.copy(aiSectionFocus = txt) } },
                                 label = {
                                     Text(
-                                        if (isBcs) {
+                                        if (isBcs || isBank) {
                                             if (strings.isBn) "নির্দিষ্ট টপিক (ঐচ্ছিক)" else "Topic focus (optional)"
                                         } else {
                                             if (strings.isBn) "নির্দিষ্ট ধারা / আদেশ / টপিক (ঐচ্ছিক)"
@@ -609,6 +760,7 @@ fun ExamsConfigScreen(
                             val options = when {
                                 cfg.useUnlimitedAi -> listOf(5, 10, 20, 30)
                                 isBcs -> listOf(20, 50, 100, 200)
+                                isBank -> listOf(20, 50, 75, 100)
                                 else -> listOf(10, 20, 30, 50)
                             }
                             options.forEach { count ->
@@ -673,7 +825,11 @@ fun ExamsConfigScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                val presets = if (isBcs) listOf(15, 30, 60, 120) else listOf(5, 15, 30, 60)
+                                val presets = when {
+                                    isBcs -> listOf(15, 30, 60, 120)
+                                    isBank -> listOf(15, 30, 45, 60)
+                                    else -> listOf(5, 15, 30, 60)
+                                }
                                 presets.forEach { mins ->
                                     FilterChip(
                                         selected = cfg.timerMinutes == mins,

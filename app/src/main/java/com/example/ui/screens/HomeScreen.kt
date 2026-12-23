@@ -81,6 +81,8 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.BcsRegistry
 import com.example.data.UiStrings
+import com.example.model.BankCategory
+import com.example.model.DifficultyLevel
 import com.example.model.ExamTrack
 import com.example.model.LawAct
 import com.example.ui.components.DeveloperFooter
@@ -111,6 +113,12 @@ private fun unitIcon(unitId: String): ImageVector = when (unitId) {
     "bcs_math" -> Icons.Rounded.Calculate
     "bcs_mental" -> Icons.Rounded.Psychology
     "bcs_ethics" -> Icons.Rounded.Balance
+    "bank_bangla" -> Icons.Rounded.Translate
+    "bank_english" -> Icons.Rounded.MenuBook
+    "bank_math" -> Icons.Rounded.Calculate
+    "bank_gk" -> Icons.Rounded.AccountBalance
+    "bank_ict" -> Icons.Rounded.Computer
+    "bank_analytical" -> Icons.Rounded.Psychology
     else -> Icons.Rounded.VerifiedUser
 }
 
@@ -126,12 +134,15 @@ fun HomeScreen(
     onSyncCloud: () -> Unit,
     onSetAutoAddCount: (Int) -> Unit,
     onSetAutoAddTarget: (String) -> Unit,
+    onSetAutoAddBankCategory: (String) -> Unit,
+    onSetAutoAddDifficulty: (DifficultyLevel) -> Unit,
     onAutoAddQuestions: () -> Unit,
     onOpenSettingsForKey: () -> Unit,
     onClearAiError: () -> Unit,
     onSelectAct: (String) -> Unit
 ) {
     val isBcs = state.activeTrack == ExamTrack.BCS_PRELIM
+    val isBank = state.activeTrack == ExamTrack.BANK_JOB
     val activeUnits = BcsRegistry.unitsForTrack(state.activeTrack)
     val syncDateFmt = SimpleDateFormat("dd MMM, hh:mm a", Locale.US)
 
@@ -146,7 +157,7 @@ fun HomeScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Dual-Track Switcher Pill Bar (Bar Council vs BCS Prelim)
+            // Three-Track Segmented Switcher (Bar Council | BCS Prelim | Bank Job)
             item {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
@@ -157,21 +168,21 @@ fun HomeScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(5.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         TrackSwitchPill(
-                            title = strings.trackBarCouncil,
+                            title = if (strings.isBn) "বার কাউন্সিল" else "Bar Council",
                             subtitle = "${state.barTotalUnseen}/${state.allQuestions.size} • -0.25",
                             icon = Icons.Rounded.Gavel,
-                            selected = !isBcs,
+                            selected = state.activeTrack == ExamTrack.BAR_COUNCIL,
                             onClick = { onSelectTrack(ExamTrack.BAR_COUNCIL) },
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("track_bar_council_pill")
                         )
                         TrackSwitchPill(
-                            title = strings.trackBcsPrelim,
+                            title = if (strings.isBn) "বিসিএস" else "BCS Prelim",
                             subtitle = "${state.bcsTotalUnseen}/${state.bcsQuestions.size} • -0.50",
                             icon = Icons.Rounded.School,
                             selected = isBcs,
@@ -179,6 +190,16 @@ fun HomeScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("track_bcs_prelim_pill")
+                        )
+                        TrackSwitchPill(
+                            title = strings.trackBankJob,
+                            subtitle = "${state.bankTotalUnseen}/${state.bankQuestions.size} • -0.25",
+                            icon = Icons.Rounded.AccountBalance,
+                            selected = isBank,
+                            onClick = { onSelectTrack(ExamTrack.BANK_JOB) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("track_bank_job_pill")
                         )
                     }
                 }
@@ -258,25 +279,40 @@ fun HomeScreen(
                                 }
                             }
                             Text(
-                                text = if (isBcs) {
-                                    if (strings.isBn) "বিসিএস প্রিলিমিনারি\n১০ম–৫০তম প্রস্তুতি"
-                                    else "BCS Preliminary\n10th–50th Mastery"
-                                } else {
-                                    if (strings.isBn) "বাংলাদেশ বার কাউন্সিল\nMCQ প্রস্তুতি"
-                                    else "Bangladesh Bar Council\nMCQ Mastery"
+                                text = when (state.activeTrack) {
+                                    ExamTrack.BCS_PRELIM -> {
+                                        if (strings.isBn) "বিসিএস প্রিলিমিনারি\n১০ম–৫০তম প্রস্তুতি"
+                                        else "BCS Preliminary\n10th–50th Mastery"
+                                    }
+                                    ExamTrack.BANK_JOB -> {
+                                        if (strings.isBn) "বাংলাদেশ ব্যাংক ও\nসমন্বিত ব্যাংক প্রস্তুতি"
+                                        else "Bangladesh Bank &\nCombined Job Prep"
+                                    }
+                                    ExamTrack.BAR_COUNCIL -> {
+                                        if (strings.isBn) "বাংলাদেশ বার কাউন্সিল\nMCQ প্রস্তুতি"
+                                        else "Bangladesh Bar Council\nMCQ Mastery"
+                                    }
                                 },
                                 style = MaterialTheme.typography.headlineMedium,
                                 color = Color.White
                             )
                             Text(
-                                text = if (isBcs) {
-                                    if (strings.isBn)
-                                        "১০টি বিষয় • ${state.bcsQuestions.size}টি প্রশ্ন • ভুল উত্তর -০.৫০"
-                                    else "10 Subjects • ${state.bcsQuestions.size} MCQs • -0.50 Penalty"
-                                } else {
-                                    if (strings.isBn)
-                                        "৭টি মূল আইন • ${state.allQuestions.size}টি দ্বিভাষিক প্রশ্ন • -০.২৫"
-                                    else "7 Core Laws • ${state.allQuestions.size} Bilingual MCQs • -0.25"
+                                text = when (state.activeTrack) {
+                                    ExamTrack.BCS_PRELIM -> {
+                                        if (strings.isBn)
+                                            "১০টি বিষয় • ${state.bcsQuestions.size}টি প্রশ্ন • ভুল উত্তর -০.৫০"
+                                        else "10 Subjects • ${state.bcsQuestions.size} MCQs • -0.50 Penalty"
+                                    }
+                                    ExamTrack.BANK_JOB -> {
+                                        if (strings.isBn)
+                                            "৬টি বিষয় • ${state.bankQuestions.size}টি প্রশ্ন • ভুল উত্তর -০.২৫"
+                                        else "6 Subjects • ${state.bankQuestions.size} MCQs • -0.25 Penalty"
+                                    }
+                                    ExamTrack.BAR_COUNCIL -> {
+                                        if (strings.isBn)
+                                            "৭টি মূল আইন • ${state.allQuestions.size}টি দ্বিভাষিক প্রশ্ন • -০.২৫"
+                                        else "7 Core Laws • ${state.allQuestions.size} Bilingual MCQs • -0.25"
+                                    }
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = Color.White.copy(alpha = 0.85f)
@@ -300,9 +336,11 @@ fun HomeScreen(
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = if (isBcs) {
-                                        if (strings.isBn) "২০০ নম্বরের বিসিএস মক" else "Start 200-Mark BCS Mock"
-                                    } else strings.startMockExam,
+                                    text = when (state.activeTrack) {
+                                        ExamTrack.BCS_PRELIM -> if (strings.isBn) "২০০ নম্বরের বিসিএস মক" else "Start 200-Mark BCS Mock"
+                                        ExamTrack.BANK_JOB -> if (strings.isBn) "১০০ নম্বরের ব্যাংক মক" else "Start 100-Mark Bank Mock"
+                                        ExamTrack.BAR_COUNCIL -> strings.startMockExam
+                                    },
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
@@ -429,8 +467,9 @@ fun HomeScreen(
             }
 
             // Auto-Sync Cloud Question Bank Card (GitHub 10th–50th BCS)
-            item {
-                val sync = state.cloudSync
+            if (!isBank) {
+                item {
+                    val sync = state.cloudSync
                 Card(
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -553,8 +592,9 @@ fun HomeScreen(
                     }
                 }
             }
+            }
 
-            // AI Auto-Find & Add Card (Both Bar Council & BCS Tracks)
+            // AI Auto-Find & Add Card (Bar Council, BCS & Bank Job)
             item {
                 Card(
                     shape = RoundedCornerShape(16.dp),
@@ -619,6 +659,27 @@ fun HomeScreen(
                             }
                         }
 
+                        if (isBank) {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                item {
+                                    FilterChip(
+                                        selected = state.autoAddBankCategory == "ALL",
+                                        onClick = { onSetAutoAddBankCategory("ALL") },
+                                        label = { Text(if (strings.isBn) "সব ব্যাংক" else "All Banks") },
+                                        modifier = Modifier.testTag("home_bank_cat_all")
+                                    )
+                                }
+                                items(BankCategory.entries, key = { it.id }) { cat ->
+                                    FilterChip(
+                                        selected = state.autoAddBankCategory == cat.id,
+                                        onClick = { onSetAutoAddBankCategory(cat.id) },
+                                        label = { Text(if (strings.isBn) cat.shortBn else cat.shortEn, maxLines = 1) },
+                                        modifier = Modifier.testTag("home_bank_cat_${cat.id.lowercase()}")
+                                    )
+                                }
+                            }
+                        }
+
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             item {
                                 FilterChip(
@@ -633,6 +694,26 @@ fun HomeScreen(
                                     onClick = { onSetAutoAddTarget(unit.id) },
                                     label = { Text(unit.shortCode, maxLines = 1) }
                                 )
+                            }
+                        }
+
+                        if (isBank) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                listOf(
+                                    DifficultyLevel.MIXED to (if (strings.isBn) "মিশ্র" else "Mixed"),
+                                    DifficultyLevel.EASY to (if (strings.isBn) "সহজ" else "Easy"),
+                                    DifficultyLevel.MEDIUM to (if (strings.isBn) "মাঝারি" else "Medium"),
+                                    DifficultyLevel.HARD to (if (strings.isBn) "কঠিন" else "Hard")
+                                ).forEach { (diff, label) ->
+                                    FilterChip(
+                                        selected = state.autoAddDifficulty == diff,
+                                        onClick = { onSetAutoAddDifficulty(diff) },
+                                        label = { Text(label) }
+                                    )
+                                }
                             }
                         }
 
@@ -692,10 +773,12 @@ fun HomeScreen(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = if (strings.isBn) {
-                                    "${state.autoAddCount}টি নতুন প্রশ্ন অটো-খুঁজে যুক্ত করুন"
+                                text = if (isBank) {
+                                    if (strings.isBn) "${state.autoAddCount}টি নতুন ব্যাংক প্রশ্ন যুক্ত করুন"
+                                    else "Auto-Find & Add ${state.autoAddCount} New Bank Questions"
                                 } else {
-                                    "Auto-Find & Add ${state.autoAddCount} New Questions"
+                                    if (strings.isBn) "${state.autoAddCount}টি নতুন প্রশ্ন অটো-খুঁজে যুক্ত করুন"
+                                    else "Auto-Find & Add ${state.autoAddCount} New Questions"
                                 },
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
@@ -716,7 +799,11 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = if (isBcs) strings.bcsSubjectsTitle else strings.coreLawsTitle,
+                        text = when (state.activeTrack) {
+                            ExamTrack.BCS_PRELIM -> strings.bcsSubjectsTitle
+                            ExamTrack.BANK_JOB -> strings.bankSubjectsTitle
+                            ExamTrack.BAR_COUNCIL -> strings.coreLawsTitle
+                        },
                         style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onBackground
                     )
@@ -757,42 +844,40 @@ private fun TrackSwitchPill(
 ) {
     Surface(
         modifier = modifier
-            .height(52.dp)
+            .height(64.dp)
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(12.dp),
         color = if (selected) LegalNavy else Color.Transparent,
         border = if (selected) BorderStroke(1.dp, BrassGold.copy(alpha = 0.7f)) else null
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
+        Column(
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
                 tint = if (selected) BrassGold else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(16.dp)
             )
-            Spacer(modifier = Modifier.width(6.dp))
-            Column {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (selected) BrassGold else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (selected) BrassGold else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

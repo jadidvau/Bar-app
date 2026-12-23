@@ -63,8 +63,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.ActsRegistry
+import com.example.data.BcsRegistry
 import com.example.data.UiStrings
+import com.example.data.bank.BankRegistry
+import com.example.model.BankCategory
 import com.example.model.DifficultyLevel
+import com.example.model.ExamTrack
 import com.example.model.ParsedMcqDraft
 import com.example.ui.theme.BrassGold
 import com.example.ui.theme.LegalNavyDark
@@ -77,6 +81,8 @@ fun PdfImportScreen(
     state: PrepUiState,
     strings: UiStrings,
     onPickPdf: (Uri, String) -> Unit,
+    onSetTargetTrack: (ExamTrack) -> Unit,
+    onSetTargetBankCategory: (String) -> Unit,
     onSetTargetAct: (String) -> Unit,
     onToggleDraft: (String) -> Unit,
     onUpdateDraft: (ParsedMcqDraft) -> Unit,
@@ -89,6 +95,7 @@ fun PdfImportScreen(
     onOpenSettingsForKey: () -> Unit,
     onClearAiError: () -> Unit
 ) {
+    val isBankTarget = state.pdfTargetTrack == ExamTrack.BANK_JOB
     val context = LocalContext.current
     var activeSubTab by remember { mutableIntStateOf(0) }
     var searchQuery by remember { mutableStateOf("") }
@@ -158,12 +165,55 @@ fun PdfImportScreen(
                                     Text(strings.importPdfTitle, style = MaterialTheme.typography.titleMedium)
                                 }
                                 Text(
-                                    text = strings.pdfHint,
+                                    text = if (isBankTarget) {
+                                        if (strings.isBn) "ব্যাংক জব PDF (যেমন: Biddabari, Satt Academy) আপলোড করে স্বয়ংক্রিয়ভাবে প্রশ্নব্যাংকে যুক্ত করুন।"
+                                        else "Upload past-year Bank Job PDFs (e.g., Biddabari, Satt Academy) or Bare Acts to extract & tag MCQs."
+                                    } else strings.pdfHint,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
-                                    text = strings.selectTargetAct,
+                                    text = if (strings.isBn) "কোন ট্র্যাকে যুক্ত হবে?" else "Assign to Track",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilterChip(
+                                        selected = !isBankTarget,
+                                        onClick = { onSetTargetTrack(ExamTrack.BAR_COUNCIL) },
+                                        label = { Text(strings.trackBarCouncil) },
+                                        modifier = Modifier.testTag("pdf_track_bar_chip")
+                                    )
+                                    FilterChip(
+                                        selected = isBankTarget,
+                                        onClick = { onSetTargetTrack(ExamTrack.BANK_JOB) },
+                                        label = { Text(strings.trackBankJob) },
+                                        modifier = Modifier.testTag("pdf_track_bank_chip")
+                                    )
+                                }
+                                if (isBankTarget) {
+                                    Text(
+                                        text = if (strings.isBn) "ব্যাংক ক্যাটাগরি নির্বাচন করুন" else "Select Bank Category",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        BankCategory.entries.forEach { cat ->
+                                            FilterChip(
+                                                selected = state.pdfTargetBankCategory == cat.id,
+                                                onClick = { onSetTargetBankCategory(cat.id) },
+                                                label = { Text(if (strings.isBn) cat.shortBn else cat.shortEn) }
+                                            )
+                                        }
+                                    }
+                                }
+                                Text(
+                                    text = if (isBankTarget) {
+                                        if (strings.isBn) "ব্যাংক বিষয় নির্বাচন করুন" else "Select Bank Subject"
+                                    } else strings.selectTargetAct,
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -171,11 +221,12 @@ fun PdfImportScreen(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    ActsRegistry.allActs.forEach { act ->
+                                    val units = if (isBankTarget) BankRegistry.allSubjects else ActsRegistry.allActs
+                                    units.forEach { unit ->
                                         FilterChip(
-                                            selected = state.pdfTargetActId == act.id,
-                                            onClick = { onSetTargetAct(act.id) },
-                                            label = { Text(act.shortCode) }
+                                            selected = state.pdfTargetActId == unit.id,
+                                            onClick = { onSetTargetAct(unit.id) },
+                                            label = { Text(unit.shortCode) }
                                         )
                                     }
                                 }
@@ -235,16 +286,26 @@ fun PdfImportScreen(
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(
-                                            text = if (strings.isBn) "Bare Act AI প্রশ্ন জেনারেটর" else "Bare Act AI MCQ Generator",
+                                            text = if (isBankTarget) {
+                                                if (strings.isBn) "ব্যাংক জব AI প্রশ্ন জেনারেটর" else "Bank Job AI MCQ Generator"
+                                            } else {
+                                                if (strings.isBn) "Bare Act AI প্রশ্ন জেনারেটর" else "Bare Act AI MCQ Generator"
+                                            },
                                             style = MaterialTheme.typography.titleMedium,
                                             fontWeight = FontWeight.SemiBold
                                         )
                                     }
                                 }
                                 Text(
-                                    text = if (strings.isBn)
-                                        "যেকোনো Bare Act-এর ধারা/অধ্যায়ের টেক্সট পেস্ট করুন বা আপলোডকৃত PDF ব্যবহার করে নতুন MCQ তৈরি করে সরাসরি প্রশ্নব্যাংকে সংরক্ষণ করুন।"
-                                    else "Paste any Bare Act section text or use your uploaded PDF to generate unique MCQs and save them straight to the non-repeating bank.",
+                                    text = if (isBankTarget) {
+                                        if (strings.isBn)
+                                            "যেকোনো ব্যাংক পরীক্ষার প্রশ্ন বা নোটের টেক্সট পেস্ট করে ধাপে ধাপে ব্যাখ্যাসহ নতুন MCQ তৈরি করুন।"
+                                        else "Paste Bank Job study notes or uploaded PDF text (Biddabari, Satt Academy, etc.) to generate tagged MCQs with step-by-step math."
+                                    } else {
+                                        if (strings.isBn)
+                                            "যেকোনো Bare Act-এর ধারা/অধ্যায়ের টেক্সট পেস্ট করুন বা আপলোডকৃত PDF ব্যবহার করে নতুন MCQ তৈরি করে সরাসরি প্রশ্নব্যাংকে সংরক্ষণ করুন।"
+                                        else "Paste any Bare Act section text or use your uploaded PDF to generate unique MCQs and save them straight to the non-repeating bank."
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -266,14 +327,24 @@ fun PdfImportScreen(
                                     onValueChange = onSetPasteText,
                                     label = {
                                         Text(
-                                            if (strings.isBn) "ধারা বা Bare Act টেক্সট পেস্ট করুন"
-                                            else "Paste Bare Act Section / Text"
+                                            if (isBankTarget) {
+                                                if (strings.isBn) "ব্যাংক প্রশ্ন বা স্টাডি টেক্সট পেস্ট করুন"
+                                                else "Paste Bank Question / Study Text"
+                                            } else {
+                                                if (strings.isBn) "ধারা বা Bare Act টেক্সট পেস্ট করুন"
+                                                else "Paste Bare Act Section / Text"
+                                            }
                                         )
                                     },
                                     placeholder = {
                                         Text(
-                                            if (strings.isBn) "যেমন: Section 154 CrPC — Every information relating to..."
-                                            else "e.g., Section 154 CrPC — Every information relating to..."
+                                            if (isBankTarget) {
+                                                if (strings.isBn) "যেমন: Bangladesh Bank AD Math / Banking excerpt..."
+                                                else "e.g., Bangladesh Bank AD / Combined Bank note or MCQ excerpt..."
+                                            } else {
+                                                if (strings.isBn) "যেমন: Section 154 CrPC — Every information relating to..."
+                                                else "e.g., Section 154 CrPC — Every information relating to..."
+                                            }
                                         )
                                     },
                                     minLines = 4,
@@ -366,8 +437,13 @@ fun PdfImportScreen(
                                         Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(20.dp))
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(
-                                            text = if (strings.isBn) "এই আইন/ধারা থেকে MCQ তৈরি করুন"
-                                            else "Generate MCQs from This Act/Section",
+                                            text = if (isBankTarget) {
+                                                if (strings.isBn) "এই টেক্সট থেকে ব্যাংক MCQ তৈরি করুন"
+                                                else "Generate Bank MCQs from Text"
+                                            } else {
+                                                if (strings.isBn) "এই আইন/ধারা থেকে MCQ তৈরি করুন"
+                                                else "Generate MCQs from This Act/Section"
+                                            },
                                             fontWeight = FontWeight.Bold,
                                             maxLines = 1
                                         )
@@ -519,7 +595,7 @@ private fun PdfDraftEditorCard(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = draft.selected, onCheckedChange = { onToggle() })
                 Text(
-                    text = ActsRegistry.findById(draft.actId)?.shortCode ?: "LAW",
+                    text = BcsRegistry.findUnitAnywhere(draft.actId)?.shortCode ?: "MCQ",
                     style = MaterialTheme.typography.labelLarge,
                     color = BrassGold,
                     fontWeight = FontWeight.Bold

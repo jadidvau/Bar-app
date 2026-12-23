@@ -36,7 +36,62 @@ enum class DifficultyLevel {
 
 enum class ExamTrack(val defaultNegativePenalty: Double) {
     BAR_COUNCIL(0.25),
-    BCS_PRELIM(0.50)
+    BCS_PRELIM(0.50),
+    BANK_JOB(0.25)
+}
+
+enum class BankCategory(
+    val id: String,
+    val labelEn: String,
+    val labelBn: String,
+    val shortEn: String,
+    val shortBn: String
+) {
+    BANGLADESH_BANK(
+        id = "BANGLADESH_BANK",
+        labelEn = "Bangladesh Bank (AD / Officer / Cash)",
+        labelBn = "বাংলাদেশ ব্যাংক (AD / অফিসার / ক্যাশ)",
+        shortEn = "BB",
+        shortBn = "বাংলাদেশ ব্যাংক"
+    ),
+    COMBINED_BANK(
+        id = "COMBINED_BANK",
+        labelEn = "Combined Bank (SO / Officer / Cash / IT)",
+        labelBn = "সমন্বিত ব্যাংক (SO / অফিসার / ক্যাশ / IT)",
+        shortEn = "Combined",
+        shortBn = "সমন্বিত"
+    ),
+    STATE_OWNED(
+        id = "STATE_OWNED",
+        labelEn = "State-Owned Banks (Sonali / Janata / Agrani / Rupali / BKB / RAKUB)",
+        labelBn = "রাষ্ট্রায়ত্ত ব্যাংক (সোনালী/জনতা/অগ্রণী/রূপালী/BKB/RAKUB)",
+        shortEn = "State Bank",
+        shortBn = "রাষ্ট্রায়ত্ত"
+    ),
+    PRIVATE_BANK(
+        id = "PRIVATE_BANK",
+        labelEn = "Private Commercial Banks",
+        labelBn = "বেসরকারি বাণিজ্যিক ব্যাংক",
+        shortEn = "Private",
+        shortBn = "বেসরকারি"
+    );
+
+    companion object {
+        fun fromId(raw: String): BankCategory? {
+            val clean = raw.trim().uppercase()
+            return entries.firstOrNull {
+                it.name == clean || it.id == clean
+            } ?: when {
+                clean.contains("BANGLADESH BANK") || clean == "BB" -> BANGLADESH_BANK
+                clean.contains("COMBINED") -> COMBINED_BANK
+                clean.contains("STATE") || clean.contains("SONALI") || clean.contains("JANATA") ||
+                    clean.contains("AGRANI") || clean.contains("RUPALI") || clean.contains("BKB") ||
+                    clean.contains("RAKUB") -> STATE_OWNED
+                clean.contains("PRIVATE") -> PRIVATE_BANK
+                else -> null
+            }
+        }
+    }
 }
 
 enum class ResultFilter {
@@ -70,7 +125,9 @@ data class McqQuestion(
     val explanationBn: String,
     val isCustom: Boolean = false,
     val track: ExamTrack = ExamTrack.BAR_COUNCIL,
-    val bcsBatch: String = ""
+    val bcsBatch: String = "",
+    val bankCategory: String = "",
+    val examTag: String = ""
 )
 
 /**
@@ -95,6 +152,7 @@ data class ExamConfig(
     val selectedActIds: Set<String> = setOf("cpc_1908"),
     val selectedTopics: Set<String> = emptySet(),
     val selectedBcsBatches: Set<String> = emptySet(),
+    val selectedBankCategories: Set<String> = emptySet(),
     val questionCount: Int = 20,
     val useAllUnseen: Boolean = false,
     val timerMinutes: Int = 15,

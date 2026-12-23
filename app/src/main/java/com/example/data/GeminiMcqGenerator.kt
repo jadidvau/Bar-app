@@ -1,6 +1,8 @@
 package com.example.data
 
+import com.example.data.bank.BankRegistry
 import com.example.model.AppLanguage
+import com.example.model.BankCategory
 import com.example.model.DifficultyLevel
 import com.example.model.ExamTrack
 import com.example.model.McqQuestion
@@ -33,6 +35,7 @@ object GeminiMcqGenerator {
         difficulty: DifficultyLevel,
         language: AppLanguage,
         avoidSummaries: List<String>,
+        bankCategory: String = "",
         onBatchProgress: ((Int, Int) -> Unit)? = null
     ): AiGenResult = withContext(Dispatchers.IO) {
         val cleanKey = apiKey.trim()
@@ -51,8 +54,8 @@ object GeminiMcqGenerator {
 
         for ((batchIdx, batchCount) in batchSizes.withIndex()) {
             onBatchProgress?.invoke(collected.size, clampedTotal)
-            val res = if (track == ExamTrack.BCS_PRELIM) {
-                generateBcsBatch(
+            val res = when (track) {
+                ExamTrack.BCS_PRELIM -> generateBcsBatch(
                     cleanKey = cleanKey,
                     subjectIds = targetIds,
                     topicFocus = topicOrSectionFocus,
@@ -61,8 +64,17 @@ object GeminiMcqGenerator {
                     language = language,
                     avoidSummaries = dynamicAvoid
                 )
-            } else {
-                generateBarCouncilBatch(
+                ExamTrack.BANK_JOB -> generateBankBatch(
+                    cleanKey = cleanKey,
+                    subjectIds = targetIds,
+                    bankCategory = bankCategory,
+                    topicFocus = topicOrSectionFocus,
+                    count = batchCount,
+                    difficulty = difficulty,
+                    language = language,
+                    avoidSummaries = dynamicAvoid
+                )
+                ExamTrack.BAR_COUNCIL -> generateBarCouncilBatch(
                     cleanKey = cleanKey,
                     actIds = targetIds,
                     topicOrSectionFocus = topicOrSectionFocus,
@@ -105,7 +117,8 @@ object GeminiMcqGenerator {
         difficulty: DifficultyLevel,
         language: AppLanguage,
         avoidSummaries: List<String>,
-        track: ExamTrack = ExamTrack.BAR_COUNCIL
+        track: ExamTrack = ExamTrack.BAR_COUNCIL,
+        bankCategory: String = ""
     ): AiGenResult = generateAutoAddQuestions(
         apiKey = apiKey,
         track = track,
@@ -114,7 +127,8 @@ object GeminiMcqGenerator {
         count = count.coerceIn(1, 30),
         difficulty = difficulty,
         language = language,
-        avoidSummaries = avoidSummaries
+        avoidSummaries = avoidSummaries,
+        bankCategory = bankCategory
     )
 
     private fun generateBarCouncilBatch(
@@ -226,13 +240,79 @@ Return a JSON array of exactly $count objects. Every object MUST include:
         )
     }
 
+    private fun generateBankBatch(
+        cleanKey: String,
+        subjectIds: Set<String>,
+        bankCategory: String,
+        topicFocus: String,
+        count: Int,
+        difficulty: DifficultyLevel,
+        language: AppLanguage,
+        avoidSummaries: List<String>
+    ): AiGenResult {
+        val validIds = if (subjectIds.isEmpty()) BankRegistry.allSubjectIds else subjectIds
+        val subjectNames = validIds.mapNotNull { id ->
+            BankRegistry.findById(id)?.let { "${it.id} (${it.nameEn})" }
+        }.joinToString(", ")
+
+        val categoryObj = if (bankCategory.isBlank() || bankCategory == "ALL") null else BankCategory.fromId(bankCategory)
+        val categoryLabel = categoryObj?.labelEn
+            ?: "Bangladesh Bank (AD/Officer/Cash), Combined Govt Banks (SO/Officer/Cash/IT), State-Owned Banks & Private Commercial Banks"
+        val validCategoryIds = BankCategory.entries.joinToString(", ") { it.id }
+
+        val avoidBlock = if (avoidSummaries.isNotEmpty()) {
+            val sample = avoidSummaries.take(80).joinToString("\n- ")
+            "\n\nCRITICAL — DO NOT repeat or paraphrase any of these existing Bank Job questions:\n- $sample"
+        } else ""
+
+        val focusLine = if (topicFocus.isNotBlank()) {
+            "Focus strictly on: $topicFocus."
+        } else {
+            "Create authentic Bankers' Selection Committee (BSC) & Bangladesh Bank recruitment exam style MCQs. For Math/Quantitative Aptitude questions, verify arithmetic carefully and ALWAYS show clear step-by-step calculations in both explanationEn and explanationBn."
+        }
+
+        val prompt = """
+You are a senior Bangladesh Bank & Bankers' Selection Committee (BSC) recruitment exam setter.
+Generate exactly $count BRAND-NEW, factually accurate, high-yield multiple-choice questions for the **Bangladesh Bank Job Examination (100-mark syllabus)**.
+
+Target Bank Category: $categoryLabel
+Target Subject(s): $subjectNames
+Difficulty: ${difficulty.name}
+Language emphasis: ${if (language == AppLanguage.BN) "Bangla primary (keep English grammar/vocabulary items in natural English with Bangla meaning/explanation)" else "English primary (keep Bangla language/grammar items in natural Bangla with English context where helpful)"}
+$focusLine
+$avoidBlock
+
+Return a JSON array of exactly $count objects. Every object MUST include:
+- actId: exact matching subject ID from [$subjectNames]
+- bankCategory: one of [$validCategoryIds]${categoryObj?.let { " (prefer ${it.id})" } ?: ""}
+- examTag: concise exam label (e.g., "Bangladesh Bank AD Pattern", "Combined Bank SO Pattern", "State Bank Officer Pattern")
+- topicEn, topicBn
+- questionEn, questionBn (clear, unambiguous Bank Job MCQ; double-check all math answers!)
+- optionsEn: array of exactly 4 distinct plausible options
+- optionsBn: array of exactly 4 matching Bangla options
+- correctIndex: integer 0..3
+- reference: concise source/syllabus tag (e.g., "BB AD Pattern • Monetary Policy")
+- explanationEn, explanationBn: clear concise explanation (for Math/Analytical, include exact step-by-step calculations).
+""".trimIndent()
+
+        return callGeminiStructured(
+            apiKey = cleanKey,
+            prompt = prompt,
+            fallbackActId = validIds.firstOrNull() ?: "bank_gk",
+            track = ExamTrack.BANK_JOB,
+            defaultBankCategory = categoryObj?.id ?: BankCategory.COMBINED_BANK.id
+        )
+    }
+
     suspend fun generateFromBareActText(
         apiKey: String,
         targetActId: String,
         bareActExcerpt: String,
         count: Int,
         difficulty: DifficultyLevel,
-        avoidSummaries: List<String>
+        avoidSummaries: List<String>,
+        track: ExamTrack = ExamTrack.BAR_COUNCIL,
+        bankCategory: String = ""
     ): AiGenResult = withContext(Dispatchers.IO) {
         val cleanKey = apiKey.trim()
         if (cleanKey.isEmpty()) {
@@ -241,19 +321,49 @@ Return a JSON array of exactly $count objects. Every object MUST include:
                 isMissingKey = true
             )
         }
-        val actName = ActsRegistry.findById(targetActId)?.nameEn ?: targetActId
+        val isBank = track == ExamTrack.BANK_JOB
+        val unitName = BcsRegistry.findUnitAnywhere(targetActId)?.nameEn ?: targetActId
         val safeCount = count.coerceIn(1, 25)
         val trimmedText = bareActExcerpt.trim().take(18000)
         if (trimmedText.length < 25) {
-            return@withContext AiGenResult.Error("Please upload a Bare Act PDF or paste at least a short section text first.")
+            return@withContext AiGenResult.Error(
+                if (isBank) "Please upload a Bank Job PDF or paste question/study text first."
+                else "Please upload a Bare Act PDF or paste at least a short section text first."
+            )
         }
         val avoidLine = if (avoidSummaries.isNotEmpty()) {
             "\nAvoid repeating these existing items:\n- " + avoidSummaries.take(50).joinToString("\n- ")
         } else ""
 
-        val prompt = """
+        val bankCatId = if (isBank) BankRegistry.classifyCategory(bankCategory) else ""
+        val prompt = if (isBank) {
+            """
+You are a senior Bangladesh Bank & Combined Bank exam question setter.
+Read the following Bank Job study/question-bank excerpt for "$unitName" ($bankCatId) and generate exactly $safeCount fresh, accurate, non-duplicate MCQs directly from the text. For math items, include exact step-by-step calculations.
+Difficulty: ${difficulty.name}
+$avoidLine
+
+EXCERPT:
+\"\"\"
+$trimmedText
+\"\"\"
+
+Return a JSON array of exactly $safeCount objects, each with:
+- actId: "$targetActId"
+- bankCategory: "$bankCatId"
+- examTag: "Bank PDF Import"
+- topicEn, topicBn
+- questionEn, questionBn
+- optionsEn: array of exactly 4 options
+- optionsBn: array of exactly 4 matching Bangla options
+- correctIndex: integer 0..3
+- reference: concise source or topic tag from the text
+- explanationEn, explanationBn: clear explanation (step-by-step math calculation where applicable).
+""".trimIndent()
+        } else {
+            """
 You are a senior Bangladeshi Bar Council Enrolment Exam question setter.
-Read the following Bare Act text excerpt from "$actName" and generate exactly $safeCount fresh, accurate, non-duplicate MCQs directly from the text.
+Read the following Bare Act text excerpt from "$unitName" and generate exactly $safeCount fresh, accurate, non-duplicate MCQs directly from the text.
 Difficulty: ${difficulty.name}
 $avoidLine
 
@@ -272,15 +382,23 @@ Return a JSON array of exactly $safeCount objects, each with:
 - reference: exact Section/Order/Rule/Article from the text
 - explanationEn, explanationBn: clear legal reasoning explaining why the correct answer is right and why key distractors are wrong.
 """.trimIndent()
+        }
 
-        callGeminiStructured(cleanKey, prompt, targetActId, ExamTrack.BAR_COUNCIL)
+        callGeminiStructured(
+            apiKey = cleanKey,
+            prompt = prompt,
+            fallbackActId = targetActId,
+            track = if (isBank) ExamTrack.BANK_JOB else ExamTrack.BAR_COUNCIL,
+            defaultBankCategory = bankCatId
+        )
     }
 
     private fun callGeminiStructured(
         apiKey: String,
         prompt: String,
         fallbackActId: String,
-        track: ExamTrack
+        track: ExamTrack,
+        defaultBankCategory: String = BankCategory.COMBINED_BANK.id
     ): AiGenResult {
         var conn: HttpURLConnection? = null
         return try {
@@ -300,6 +418,8 @@ Return a JSON array of exactly $safeCount objects, each with:
                     put("topicEn", JSONObject().put("type", "STRING"))
                     put("topicBn", JSONObject().put("type", "STRING"))
                     put("bcsBatch", JSONObject().put("type", "STRING"))
+                    put("bankCategory", JSONObject().put("type", "STRING"))
+                    put("examTag", JSONObject().put("type", "STRING"))
                     put("questionEn", JSONObject().put("type", "STRING"))
                     put("questionBn", JSONObject().put("type", "STRING"))
                     put("optionsEn", JSONObject().put("type", "ARRAY").put("items", JSONObject().put("type", "STRING")))
@@ -359,10 +479,10 @@ Return a JSON array of exactly $safeCount objects, each with:
                 .trim()
 
             val arr = parseJsonArrayLenient(text)
-            val validIds = if (track == ExamTrack.BCS_PRELIM) {
-                BcsRegistry.allSubjectIds
-            } else {
-                ActsRegistry.allActs.map { it.id }.toSet()
+            val validIds = when (track) {
+                ExamTrack.BCS_PRELIM -> BcsRegistry.allSubjectIds
+                ExamTrack.BANK_JOB -> BankRegistry.allSubjectIds
+                ExamTrack.BAR_COUNCIL -> ActsRegistry.allActs.map { it.id }.toSet()
             }
             val out = mutableListOf<McqQuestion>()
             for (i in 0 until arr.length()) {
@@ -376,31 +496,58 @@ Return a JSON array of exactly $safeCount objects, each with:
                 val actId = when {
                     rawAct in validIds -> rawAct
                     track == ExamTrack.BCS_PRELIM -> BcsRegistry.classifySubject(rawAct, qEn)
+                    track == ExamTrack.BANK_JOB -> BankRegistry.classifySubject(rawAct, qEn)
                     else -> fallbackActId
                 }
                 val batchLabel = if (track == ExamTrack.BCS_PRELIM) {
                     o.optString("bcsBatch", "AI BCS Pattern").ifBlank { "AI BCS Pattern" }
                 } else ""
+                val bankCat = if (track == ExamTrack.BANK_JOB) {
+                    val rawCat = o.optString("bankCategory", defaultBankCategory)
+                    if (rawCat.isNotBlank()) BankRegistry.classifyCategory(rawCat) else defaultBankCategory
+                } else ""
+                val examTag = if (track == ExamTrack.BANK_JOB) {
+                    o.optString("examTag", "AI Bank Pattern").ifBlank { "AI Bank Pattern" }
+                } else ""
+                val idPrefix = when (track) {
+                    ExamTrack.BCS_PRELIM -> "ai_bcs_"
+                    ExamTrack.BANK_JOB -> "ai_bank_"
+                    ExamTrack.BAR_COUNCIL -> "ai_"
+                }
+                val defaultTopicEn = when (track) {
+                    ExamTrack.BCS_PRELIM -> "BCS AI"
+                    ExamTrack.BANK_JOB -> "Bank Job AI"
+                    ExamTrack.BAR_COUNCIL -> "Bare Act AI"
+                }
+                val defaultTopicBn = when (track) {
+                    ExamTrack.BCS_PRELIM -> "বিসিএস AI"
+                    ExamTrack.BANK_JOB -> "ব্যাংক জব AI"
+                    ExamTrack.BAR_COUNCIL -> "মূল আইন AI"
+                }
+                val defaultRef = when (track) {
+                    ExamTrack.BCS_PRELIM -> "BCS Pattern"
+                    ExamTrack.BANK_JOB -> "Bank Job Pattern"
+                    ExamTrack.BAR_COUNCIL -> "Bare Act"
+                }
                 out.add(
                     McqQuestion(
-                        id = if (track == ExamTrack.BCS_PRELIM) "ai_bcs_${UUID.randomUUID().toString().take(10)}"
-                        else "ai_${UUID.randomUUID().toString().take(10)}",
+                        id = "$idPrefix${UUID.randomUUID().toString().take(10)}",
                         actId = actId,
-                        topicEn = o.optString("topicEn", if (track == ExamTrack.BCS_PRELIM) "BCS AI" else "Bare Act AI")
-                            .ifBlank { if (track == ExamTrack.BCS_PRELIM) "BCS AI" else "Bare Act AI" },
-                        topicBn = o.optString("topicBn", if (track == ExamTrack.BCS_PRELIM) "বিসিএস AI" else "মূল আইন AI")
-                            .ifBlank { if (track == ExamTrack.BCS_PRELIM) "বিসিএস AI" else "মূল আইন AI" },
+                        topicEn = o.optString("topicEn", defaultTopicEn).ifBlank { defaultTopicEn },
+                        topicBn = o.optString("topicBn", defaultTopicBn).ifBlank { defaultTopicBn },
                         questionEn = qEn,
                         questionBn = qBn,
                         optionsEn = optsEn,
                         optionsBn = if (optsBn.size == 4) optsBn else optsEn,
                         correctIndex = o.optInt("correctIndex", 0).coerceIn(0, 3),
-                        reference = o.optString("reference", if (track == ExamTrack.BCS_PRELIM) "BCS Pattern" else "Bare Act").trim(),
+                        reference = o.optString("reference", defaultRef).trim(),
                         explanationEn = o.optString("explanationEn", "").trim(),
                         explanationBn = o.optString("explanationBn", o.optString("explanationEn", "")).trim(),
                         isCustom = true,
                         track = track,
-                        bcsBatch = batchLabel
+                        bcsBatch = batchLabel,
+                        bankCategory = bankCat,
+                        examTag = examTag
                     )
                 )
             }
