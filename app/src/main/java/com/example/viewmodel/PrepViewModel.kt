@@ -5,15 +5,19 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.ActsRegistry
+import com.example.data.AiGenResult
 import com.example.data.AppStorage
+import com.example.data.GeminiMcqGenerator
 import com.example.data.PdfExtractResult
 import com.example.data.PdfExtractor
 import com.example.data.QuestionBank
+import com.example.data.QuestionDeduplicator
 import com.example.model.ActiveExamSession
 import com.example.model.ActiveScreen
 import com.example.model.AppLanguage
 import com.example.model.AppTab
 import com.example.model.AttemptQuestionRecord
+import com.example.model.DifficultyLevel
 import com.example.model.ExamAttempt
 import com.example.model.ExamConfig
 import com.example.model.ExamMode
@@ -39,6 +43,7 @@ data class PrepUiState(
     val activeScreen: ActiveScreen = ActiveScreen.TABS,
     val allQuestions: List<McqQuestion> = QuestionBank.builtInQuestions,
     val seenQuestionIds: Set<String> = emptySet(),
+    val seenFingerprints: Set<String> = emptySet(),
     val history: List<ExamAttempt> = emptyList(),
     val examConfig: ExamConfig = ExamConfig(),
     val shortagePrompt: ShortagePrompt? = null,
@@ -53,9 +58,18 @@ data class PrepUiState(
     val pdfScannedWarning: Boolean = false,
     val pdfDrafts: List<ParsedMcqDraft> = emptyList(),
     val pdfTargetActId: String = "cpc_1908",
+    val geminiApiKey: String = "",
+    val aiGenerating: Boolean = false,
+    val aiLoadingText: String = "",
+    val aiErrorMessage: String? = null,
+    val aiMissingKeyPrompt: Boolean = false,
+    val bareActPasteText: String = "",
+    val bareActAiCount: Int = 10,
+    val bareActAiDifficulty: DifficultyLevel = DifficultyLevel.MIXED,
     val statusMessage: String? = null
 ) {
     val customQuestionCount: Int get() = allQuestions.count { it.isCustom }
+    val hasGeminiKey: Boolean get() = geminiApiKey.isNotBlank()
 
     fun unseenCountForAct(actId: String): Int =
         allQuestions.count { it.actId == actId && it.id !in seenQuestionIds }
@@ -92,6 +106,8 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
         val dark = storage.loadDarkMode()
         val lang = storage.loadLanguage()
         val seen = storage.loadSeenQuestions()
+        val seenFps = storage.loadSeenFingerprints()
+        val apiKey = storage.loadGeminiApiKey()
         val custom = storage.loadCustomQuestions()
         val history = storage.loadHistory()
         val lastPdf = storage.loadLastPdfText()
@@ -100,6 +116,8 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
                 darkMode = dark,
                 language = lang,
                 seenQuestionIds = seen,
+                seenFingerprints = seenFps,
+                geminiApiKey = apiKey,
                 allQuestions = QuestionBank.builtInQuestions + custom,
                 history = history,
                 pdfRawText = lastPdf
@@ -109,6 +127,44 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearStatusMessage() {
         _uiState.update { it.copy(statusMessage = null) }
+    }
+
+    fun clearAiError() {
+        _uiState.update { it.copy(aiErrorMessage = null, aiMissingKeyPrompt = false) }
+    }
+
+    fun openSettingsForApiKey() {
+        _uiState.update {
+            it.copy(
+                aiErrorMessage = null,
+                aiMissingKeyPrompt = false,
+                currentTab = AppTab.ABOUT,
+                activeScreen = ActiveScreen.TABS
+            )
+        }
+    }
+
+    fun saveGeminiApiKey(key: String) {
+        val trimmed = key.trim()
+        storage.saveGeminiApiKey(trimmed)
+        _uiState.update {
+            it.copy(
+                geminiApiKey = trimmed,
+                aiErrorMessage = null,
+                aiMissingKeyPrompt = false,
+                statusMessage = if (it.language.isBangla) {
+                    if (trimmed.isNotEmpty()) "Gemini API Key ডিভাইসে সংরক্ষিত হয়েছে।"
+                    else "Gemini API Key মুছে ফেলা হয়েছে।"
+                } else {
+                    if (trimmed.isNotEmpty()) "Gemini API key saved locally on this device."
+                    else "Gemini API key removed."
+                }
+            )
+        }
+    }
+
+    fun clearGeminiApiKey() {
+        saveGeminiApiKey("")
     }
 
     fun toggleDarkMode() {
@@ -147,7 +203,13 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
     // ---- Exam Configuration ----
 
     fun updateExamConfig(transform: (ExamConfig) -> ExamConfig) {
-        _uiState.update { it.copy(examConfig = transform(it.examConfig)) }
+        _uiState.update {
+            it.copy(
+                examConfig = transform(it.examConfig),
+                aiErrorMessage = null,
+                aiMissingKeyPrompt = false
+            )
+        }
     }
 
     fun quickOpenActExam(actId: String) {
@@ -155,6 +217,8 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 currentTab = AppTab.EXAMS,
                 activeScreen = ActiveScreen.TABS,
+                aiErrorMessage = null,
+                aiMissingKeyPrompt = false,
                 examConfig = it.examConfig.copy(
                     mode = ExamMode.FULL_ACT,
                     selectedActIds = setOf(actId),
@@ -174,15 +238,29 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
             useAllUnseen = false,
             timerMinutes = 30,
             noTimer = false,
-            negativeMarking = true
+            negativeMarking = true,
+            useUnlimitedAi = false
         )
         _uiState.update { it.copy(examConfig = cfg) }
+        tryStartExam(cfg)
+    }
+
+    fun startOfflineFallbackExam() {
+        val cfg = _uiState.value.examConfig.copy(useUnlimitedAi = false)
+        _uiState.update {
+            it.copy(
+                examConfig = cfg,
+                aiErrorMessage = null,
+                aiMissingKeyPrompt = false
+            )
+        }
         tryStartExam(cfg)
     }
 
     fun tryStartExam(overrideConfig: ExamConfig? = null) {
         val state = _uiState.value
         val cfg = overrideConfig ?: state.examConfig
+        if (state.aiGenerating) return
         if (cfg.selectedActIds.isEmpty()) {
             _uiState.update {
                 it.copy(
@@ -190,6 +268,11 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
                     else "Please select at least one Act."
                 )
             }
+            return
+        }
+
+        if (cfg.useUnlimitedAi) {
+            generateAndLaunchAiExam(cfg)
             return
         }
 
@@ -225,6 +308,105 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
         launchExamSession(unseenPool.shuffled().take(requested), cfg, isRetake = false)
     }
 
+    private fun generateAndLaunchAiExam(cfg: ExamConfig) {
+        val state = _uiState.value
+        val count = cfg.questionCount.coerceIn(1, 30)
+        val actLabel = if (cfg.selectedActIds.size == 1) {
+            val act = ActsRegistry.findById(cfg.selectedActIds.first())
+            if (state.language.isBangla) act?.nameBn ?: "আইন" else act?.shortCode ?: "Law"
+        } else {
+            if (state.language.isBangla) "${cfg.selectedActIds.size}টি আইন" else "${cfg.selectedActIds.size} Acts"
+        }
+        val loadingMsg = if (state.language.isBangla) {
+            "$actLabel থেকে ${count}টি নতুন AI প্রশ্ন তৈরি হচ্ছে..."
+        } else {
+            "Generating $count fresh $actLabel questions..."
+        }
+
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    aiGenerating = true,
+                    aiLoadingText = loadingMsg,
+                    aiErrorMessage = null,
+                    aiMissingKeyPrompt = false
+                )
+            }
+            val avoidSummaries = buildAvoidSummaries(state, cfg.selectedActIds)
+            val focus = buildString {
+                if (cfg.mode == ExamMode.TOPIC_WISE && cfg.selectedTopics.isNotEmpty()) {
+                    append(cfg.selectedTopics.joinToString(", "))
+                }
+                if (cfg.aiSectionFocus.isNotBlank()) {
+                    if (isNotEmpty()) append("; ")
+                    append(cfg.aiSectionFocus.trim())
+                }
+            }
+
+            when (val res = GeminiMcqGenerator.generateFreshExamQuestions(
+                apiKey = state.geminiApiKey,
+                actIds = cfg.selectedActIds,
+                topicOrSectionFocus = focus,
+                count = count,
+                difficulty = cfg.aiDifficulty,
+                language = state.language,
+                avoidSummaries = avoidSummaries
+            )) {
+                is AiGenResult.Success -> {
+                    val freshState = _uiState.value
+                    val uniqueNew = QuestionDeduplicator.filterUnique(
+                        candidates = res.questions,
+                        existingQuestions = freshState.allQuestions,
+                        seenFingerprints = freshState.seenFingerprints
+                    )
+                    if (uniqueNew.isEmpty()) {
+                        _uiState.update {
+                            it.copy(
+                                aiGenerating = false,
+                                aiLoadingText = "",
+                                aiErrorMessage = if (it.language.isBangla)
+                                    "উৎপাদিত প্রশ্নগুলো পূর্বের প্রশ্নের সাথে মিলে গেছে। ভিন্ন ধারা বা টপিক লিখে আবার চেষ্টা করুন।"
+                                else "Generated questions matched existing ones. Try specifying a different section/topic focus or use the offline bank."
+                            )
+                        }
+                        return@launch
+                    }
+
+                    persistCustomQuestions(uniqueNew, announce = false)
+                    _uiState.update {
+                        it.copy(
+                            aiGenerating = false,
+                            aiLoadingText = "",
+                            statusMessage = if (it.language.isBangla)
+                                "${uniqueNew.size}টি নতুন অনন্য AI প্রশ্ন তৈরি ও প্রশ্নব্যাংকে সংরক্ষিত হয়েছে!"
+                            else "Generated & saved ${uniqueNew.size} brand-new unique MCQs!"
+                        )
+                    }
+                    launchExamSession(uniqueNew.shuffled(), cfg, isRetake = false)
+                }
+
+                is AiGenResult.Error -> {
+                    _uiState.update {
+                        it.copy(
+                            aiGenerating = false,
+                            aiLoadingText = "",
+                            aiErrorMessage = res.message,
+                            aiMissingKeyPrompt = res.isMissingKey
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun buildAvoidSummaries(state: PrepUiState, actIds: Set<String>): List<String> {
+        return state.allQuestions
+            .filter { it.actId in actIds }
+            .sortedByDescending { it.id in state.seenQuestionIds || it.isCustom }
+            .take(80)
+            .map { q -> "${q.reference}: ${q.questionEn.take(90)}" }
+    }
+
     fun dismissShortagePrompt() {
         _uiState.update { it.copy(shortagePrompt = null) }
     }
@@ -242,14 +424,21 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
     fun resetActsAndStart() {
         val state = _uiState.value
         val prompt = state.shortagePrompt ?: return
-        val idsToClear = state.allQuestions
-            .filter { it.actId in prompt.actIds }
-            .map { it.id }
-            .toSet()
+        val clearedQuestions = state.allQuestions.filter { it.actId in prompt.actIds }
+        val idsToClear = clearedQuestions.map { it.id }.toSet()
+        val fpsToClear = clearedQuestions.map { QuestionDeduplicator.fingerprint(it.questionEn) }.toSet()
         val updatedSeen = state.seenQuestionIds - idsToClear
+        val updatedFps = state.seenFingerprints - fpsToClear
         storage.saveSeenQuestions(updatedSeen)
-        _uiState.update { it.copy(seenQuestionIds = updatedSeen, shortagePrompt = null) }
-        tryStartExam(state.examConfig)
+        storage.saveSeenFingerprints(updatedFps)
+        _uiState.update {
+            it.copy(
+                seenQuestionIds = updatedSeen,
+                seenFingerprints = updatedFps,
+                shortagePrompt = null
+            )
+        }
+        tryStartExam(state.examConfig.copy(useUnlimitedAi = false))
     }
 
     private fun buildUnseenPool(state: PrepUiState, cfg: ExamConfig): List<McqQuestion> {
@@ -277,6 +466,7 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
         }
         val (titleEn, titleBn) = when {
             isRetake -> "Retake Wrong Questions" to "ভুল প্রশ্নগুলোর পুনরায় পরীক্ষা"
+            cfg.useUnlimitedAi -> "Fresh AI Bare Act Exam (${selectedQuestions.size})" to "নতুন AI মূল আইন পরীক্ষা (${selectedQuestions.size})"
             cfg.mode == ExamMode.MULTI_ACT && cfg.selectedActIds.size == ActsRegistry.allActs.size ->
                 "Full 7-Law Mock Exam" to "পূর্ণাঙ্গ ৭-আইন মক পরীক্ষা"
             cfg.mode == ExamMode.MULTI_ACT ->
@@ -444,13 +634,15 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
             isRetakeWrongOnly = session.isRetakeWrongOnly
         )
 
-        // Mark all questions from this attempt as seen (unless retake wrong-only mode)
-        val updatedSeen = if (session.isRetakeWrongOnly) {
-            state.seenQuestionIds
+        // Record both question IDs and normalized SHA-256 text fingerprints (unless retake wrong-only mode)
+        val (updatedSeen, updatedFps) = if (session.isRetakeWrongOnly) {
+            state.seenQuestionIds to state.seenFingerprints
         } else {
             val newSeen = state.seenQuestionIds + records.map { it.questionId }
+            val newFps = state.seenFingerprints + records.map { QuestionDeduplicator.fingerprint(it.questionEn) }
             storage.saveSeenQuestions(newSeen)
-            newSeen
+            storage.saveSeenFingerprints(newFps)
+            newSeen to newFps
         }
 
         val updatedHistory = listOf(attempt) + state.history
@@ -459,6 +651,7 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update {
             it.copy(
                 seenQuestionIds = updatedSeen,
+                seenFingerprints = updatedFps,
                 history = updatedHistory,
                 activeSession = null,
                 activeResult = attempt,
@@ -530,15 +723,20 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
 
     fun resetSeenForAct(actId: String) {
         val state = _uiState.value
-        val toRemove = state.allQuestions.filter { it.actId == actId }.map { it.id }.toSet()
-        val updated = state.seenQuestionIds - toRemove
+        val toRemoveQ = state.allQuestions.filter { it.actId == actId }
+        val toRemoveIds = toRemoveQ.map { it.id }.toSet()
+        val toRemoveFps = toRemoveQ.map { QuestionDeduplicator.fingerprint(it.questionEn) }.toSet()
+        val updated = state.seenQuestionIds - toRemoveIds
+        val updatedFps = state.seenFingerprints - toRemoveFps
         storage.saveSeenQuestions(updated)
+        storage.saveSeenFingerprints(updatedFps)
         val actName = ActsRegistry.findById(actId)?.let {
             if (state.language.isBangla) it.nameBn else it.shortCode
         } ?: actId
         _uiState.update {
             it.copy(
                 seenQuestionIds = updated,
+                seenFingerprints = updatedFps,
                 statusMessage = if (it.language.isBangla) "$actName-এর ইতিহাস রিসেট হয়েছে।"
                 else "Attempted history reset for $actName."
             )
@@ -547,9 +745,11 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
 
     fun resetAllSeen() {
         storage.saveSeenQuestions(emptySet())
+        storage.saveSeenFingerprints(emptySet())
         _uiState.update {
             it.copy(
                 seenQuestionIds = emptySet(),
+                seenFingerprints = emptySet(),
                 statusMessage = if (it.language.isBangla) "সব আইনের সমাধানকৃত প্রশ্ন রিসেট হয়েছে।"
                 else "All attempted questions have been reset."
             )
@@ -610,6 +810,10 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun addCustomQuestions(newQuestions: List<McqQuestion>) {
+        persistCustomQuestions(newQuestions, announce = true)
+    }
+
+    private fun persistCustomQuestions(newQuestions: List<McqQuestion>, announce: Boolean) {
         val state = _uiState.value
         val existingIds = state.allQuestions.map { it.id }.toSet()
         val uniqueNew = newQuestions.filter { it.id !in existingIds }
@@ -619,13 +823,15 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update {
             it.copy(
                 allQuestions = QuestionBank.builtInQuestions + mergedCustom,
-                statusMessage = if (it.language.isBangla) "${uniqueNew.size}টি নতুন প্রশ্ন প্রশ্নব্যাংকে যুক্ত হয়েছে!"
-                else "Added ${uniqueNew.size} new MCQs to the bank!"
+                statusMessage = if (announce) {
+                    if (it.language.isBangla) "${uniqueNew.size}টি নতুন প্রশ্ন প্রশ্নব্যাংকে যুক্ত হয়েছে!"
+                    else "Added ${uniqueNew.size} new MCQs to the bank!"
+                } else it.statusMessage
             )
         }
     }
 
-    // ---- PDF Import & Smart Extractor ----
+    // ---- PDF Import, Smart Extractor & Bare Act AI Generator ----
 
     fun setPdfTargetAct(actId: String) {
         _uiState.update { state ->
@@ -633,6 +839,105 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
                 pdfTargetActId = actId,
                 pdfDrafts = state.pdfDrafts.map { it.copy(actId = actId) }
             )
+        }
+    }
+
+    fun setBareActPasteText(text: String) {
+        _uiState.update { it.copy(bareActPasteText = text, aiErrorMessage = null, aiMissingKeyPrompt = false) }
+    }
+
+    fun setBareActAiCount(count: Int) {
+        _uiState.update { it.copy(bareActAiCount = count.coerceIn(1, 25)) }
+    }
+
+    fun setBareActAiDifficulty(diff: DifficultyLevel) {
+        _uiState.update { it.copy(bareActAiDifficulty = diff) }
+    }
+
+    fun useLoadedPdfTextForAi() {
+        val pdfText = _uiState.value.pdfRawText
+        if (pdfText.isNotBlank()) {
+            _uiState.update {
+                it.copy(
+                    bareActPasteText = pdfText.take(18000),
+                    aiErrorMessage = null,
+                    aiMissingKeyPrompt = false
+                )
+            }
+        }
+    }
+
+    fun generateMcqsFromBareAct() {
+        val state = _uiState.value
+        if (state.aiGenerating) return
+        val sourceText = state.bareActPasteText.ifBlank { state.pdfRawText }.trim()
+        if (sourceText.length < 25) {
+            _uiState.update {
+                it.copy(
+                    aiErrorMessage = if (it.language.isBangla)
+                        "প্রথমে একটি Bare Act PDF আপলোড করুন অথবা অন্তত একটি ধারার টেক্সট পেস্ট করুন।"
+                    else "Please upload a Bare Act PDF or paste at least a short section text first."
+                )
+            }
+            return
+        }
+        val actName = ActsRegistry.findById(state.pdfTargetActId)?.let {
+            if (state.language.isBangla) it.nameBn else it.shortCode
+        } ?: state.pdfTargetActId
+        val loadingMsg = if (state.language.isBangla) {
+            "$actName টেক্সট থেকে ${state.bareActAiCount}টি নতুন MCQ তৈরি হচ্ছে..."
+        } else {
+            "Generating ${state.bareActAiCount} MCQs from $actName text..."
+        }
+
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    aiGenerating = true,
+                    aiLoadingText = loadingMsg,
+                    aiErrorMessage = null,
+                    aiMissingKeyPrompt = false
+                )
+            }
+            val avoidSummaries = buildAvoidSummaries(state, setOf(state.pdfTargetActId))
+            when (val res = GeminiMcqGenerator.generateFromBareActText(
+                apiKey = state.geminiApiKey,
+                targetActId = state.pdfTargetActId,
+                bareActExcerpt = sourceText,
+                count = state.bareActAiCount,
+                difficulty = state.bareActAiDifficulty,
+                avoidSummaries = avoidSummaries
+            )) {
+                is AiGenResult.Success -> {
+                    val freshState = _uiState.value
+                    val uniqueNew = QuestionDeduplicator.filterUnique(
+                        candidates = res.questions,
+                        existingQuestions = freshState.allQuestions,
+                        seenFingerprints = freshState.seenFingerprints
+                    )
+                    persistCustomQuestions(uniqueNew, announce = false)
+                    _uiState.update {
+                        it.copy(
+                            aiGenerating = false,
+                            aiLoadingText = "",
+                            statusMessage = if (it.language.isBangla)
+                                "Bare Act থেকে ${uniqueNew.size}টি নতুন অনন্য MCQ প্রশ্নব্যাংকে সংরক্ষিত হয়েছে!"
+                            else "Saved ${uniqueNew.size} unique MCQs generated from your Bare Act text!"
+                        )
+                    }
+                }
+
+                is AiGenResult.Error -> {
+                    _uiState.update {
+                        it.copy(
+                            aiGenerating = false,
+                            aiLoadingText = "",
+                            aiErrorMessage = res.message,
+                            aiMissingKeyPrompt = res.isMissingKey
+                        )
+                    }
+                }
+            }
         }
     }
 
@@ -659,11 +964,12 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
                         it.copy(
                             pdfExtracting = false,
                             pdfRawText = res.rawText,
+                            bareActPasteText = res.rawText.take(18000),
                             pdfDrafts = res.drafts,
                             pdfScannedWarning = false,
                             statusMessage = if (it.language.isBangla)
-                                "${res.drafts.size}টি MCQ শনাক্ত হয়েছে (স্টাডি রিডারে পূর্ণ টেক্সট দেখুন)"
-                            else "Extracted ${res.drafts.size} MCQ draft(s). Full text available in Study Reader."
+                                "${res.drafts.size}টি MCQ শনাক্ত হয়েছে (স্টাডি রিডার বা AI জেনারেটর ব্যবহার করুন)"
+                            else "Extracted ${res.drafts.size} MCQ draft(s). Text loaded for Reader & AI Generator."
                         )
                     }
                 }

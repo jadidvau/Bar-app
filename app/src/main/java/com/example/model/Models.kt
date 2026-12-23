@@ -27,6 +27,13 @@ enum class ExamMode {
     MULTI_ACT
 }
 
+enum class DifficultyLevel {
+    MIXED,
+    EASY,
+    MEDIUM,
+    HARD
+}
+
 enum class ResultFilter {
     ALL,
     WRONG,
@@ -83,7 +90,10 @@ data class ExamConfig(
     val useAllUnseen: Boolean = false,
     val timerMinutes: Int = 15,
     val noTimer: Boolean = false,
-    val negativeMarking: Boolean = true
+    val negativeMarking: Boolean = true,
+    val useUnlimitedAi: Boolean = false,
+    val aiDifficulty: DifficultyLevel = DifficultyLevel.MIXED,
+    val aiSectionFocus: String = ""
 )
 
 data class ActiveExamSession(

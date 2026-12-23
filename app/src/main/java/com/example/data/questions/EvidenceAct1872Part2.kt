@@ -1,0 +1,391 @@
+package com.example.data.questions
+
+import com.example.model.McqQuestion
+
+val evidenceAct1872Part2Questions: List<McqQuestion> = listOf(
+    McqQuestion(
+        id = "ea_26", actId = "evidence_1872",
+        topicEn = "Relevancy & Preliminary", topicBn = "প্রাসঙ্গিকতা ও প্রারম্ভিক",
+        questionEn = "Under Section 3 of the Evidence Act 1872, 'Evidence' means and includes:",
+        questionBn = "সাক্ষ্য আইন ১৮৭২-এর ধারা ৩ অনুযায়ী 'সাক্ষ্য' (Evidence) বলতে কী বোঝায়?",
+        optionsEn = listOf("Only oral statements of witnesses", "Oral evidence (statements permitted/required before Court) and documentary evidence (documents produced for inspection, including electronic records under BD 2022 amendment)", "Police diary only", "Lawyers' arguments only"),
+        optionsBn = listOf("কেবল মৌখিক সাক্ষ্য", "মৌখিক সাক্ষ্য ও দালিলিক সাক্ষ্য (২০২২ সংশোধনী অনুযায়ী ডিজিটাল রেকর্ডসহ)", "কেবল পুলিশ ডায়েরি", "কেবল আইনজীবীর যুক্তি"),
+        correctIndex = 1, reference = "Section 3, Evidence Act 1872 (BD)",
+        explanationEn = "Under Section 3 (as amended in 2022 in Bangladesh), 'evidence' covers oral statements and documents (including digital/electronic records). Arguments of counsel and police case diaries are not evidence.",
+        explanationBn = "ধারা ৩ (বাংলাদেশের ২০২২ সংশোধনীসহ) অনুযায়ী মৌখিক বিবৃতি এবং ইলেকট্রনিক/ডিজিটাল রেকর্ডসহ দলিলই সাক্ষ্য। আইনজীবীর যুক্তি সাক্ষ্য নয়।"
+    ),
+    McqQuestion(
+        id = "ea_27", actId = "evidence_1872",
+        topicEn = "Relevancy & Preliminary", topicBn = "প্রাসঙ্গিকতা ও প্রারম্ভিক",
+        questionEn = "Under Section 3, a fact is said to be 'NOT PROVED' when it is:",
+        questionBn = "ধারা ৩ অনুযায়ী কোনো ঘটনাকে কখন 'প্রমাণিত নয়' (Not Proved) বলা হয়?",
+        optionsEn = listOf("Proven to be completely false", "Neither proved nor disproved", "Admitted by the plaintiff", "Presumed by law"),
+        optionsBn = listOf("মিথ্যা প্রমাণিত হলে", "না প্রমাণিত, না অপ্রমাণিত (Neither proved nor disproved)", "বাদী স্বীকার করলে", "আইনত অনুমিত হলে"),
+        correctIndex = 1, reference = "Section 3, Evidence Act 1872",
+        explanationEn = "The Act distinguishes three states: 'Proved' (probable to believe), 'Disproved' (probable not to exist), and 'Not proved' (fails to reach either threshold).",
+        explanationBn = "সাক্ষ্য আইনে ৩টি অবস্থা রয়েছে: প্রমাণিত, অপ্রমাণিত এবং প্রমাণিত নয় (যখন প্রমাণিতও নয় আবার অপ্রমাণিতও নয়)।"
+    ),
+    McqQuestion(
+        id = "ea_28", actId = "evidence_1872",
+        topicEn = "Relevancy & Preliminary", topicBn = "প্রাসঙ্গিকতা ও প্রারম্ভিক",
+        questionEn = "Under Section 4 of the Evidence Act, when one fact is declared by the Act to be 'CONCLUSIVE PROOF' of another:",
+        questionBn = "ধারা ৪ অনুযায়ী একটি ঘটনাকে অপর ঘটনার 'চূড়ান্ত প্রমাণ' (Conclusive Proof) ঘোষণা করলে আদালত কী করবেন?",
+        optionsEn = listOf("Allow full rebuttal evidence", "Regard the other fact as proved on proof of the one, and disallow evidence to disprove it", "Leave it solely to the police", "Treat it as hearsay"),
+        optionsBn = listOf("বিপরীত সাক্ষ্য গ্রহণ করবেন", "একটি প্রমাণিত হলে অপরটিকে প্রমাণিত ধরে নেবেন এবং খণ্ডনের কোনো সাক্ষ্য গ্রহণ করবেন না", "পুলিশের ওপর ছাড়বেন", "শ্রুত সাক্ষ্য গণ্য করবেন"),
+        correctIndex = 1, reference = "Section 4, Evidence Act 1872",
+        explanationEn = "Conclusive proof creates an irrebuttable presumption of law (e.g., s.41 judgment in rem, s.112 legitimacy of child during valid marriage unless non-access shown).",
+        explanationBn = "চূড়ান্ত প্রমাণ হলো অখণ্ডনীয় আইনগত অনুমান—এটি খণ্ডনের জন্য আদালত কোনো সাক্ষ্য গ্রহণ করবেন না।"
+    ),
+    McqQuestion(
+        id = "ea_29", actId = "evidence_1872",
+        topicEn = "Relevancy & Preliminary", topicBn = "প্রাসঙ্গিকতা ও প্রারম্ভিক",
+        questionEn = "Under Section 5 of the Evidence Act, evidence may be given in any suit or proceeding of:",
+        questionBn = "ধারা ৫ অনুযায়ী কোনো মামলায় কোন বিষয়ের সাক্ষ্য দেওয়া যায়?",
+        optionsEn = listOf("Any interesting gossip", "Facts in issue and relevant facts, and of no others", "Only facts stated in newspapers", "Only documentary facts"),
+        optionsBn = listOf("যেকোনো তথ্য", "কেবল বিচার্য বিষয় (Facts in issue) এবং প্রাসঙ্গিক ঘটনা (Relevant facts)", "কেবল সংবাদপত্রের তথ্য", "কেবল দালিলিক ঘটনা"),
+        correctIndex = 1, reference = "Section 5, Evidence Act 1872",
+        explanationEn = "Section 5 restricts admissible evidence strictly to facts in issue and facts declared relevant under Sections 6–55.",
+        explanationBn = "ধারা ৫ অনুযায়ী কেবল বিচার্য বিষয় এবং ধারা ৬–৫৫-এর অধীনে প্রাসঙ্গিক ঘোষিত ঘটনার সাক্ষ্যই দেওয়া যায়।"
+    ),
+    McqQuestion(
+        id = "ea_30", actId = "evidence_1872",
+        topicEn = "Relevancy & Preliminary", topicBn = "প্রাসঙ্গিকতা ও প্রারম্ভিক",
+        questionEn = "Under Section 7 of the Evidence Act, which facts are declared relevant?",
+        questionBn = "ধারা ৭ অনুযায়ী কোন ঘটনাগুলো প্রাসঙ্গিক হিসেবে গণ্য হয়?",
+        optionsEn = listOf("Only motive", "Facts which are the occasion, cause, or effect (immediate or otherwise) of relevant facts or facts in issue", "Character of accused only", "Opinions of neighbours"),
+        optionsBn = listOf("কেবল উদ্দেশ্য", "বিচার্য বা প্রাসঙ্গিক ঘটনার উপলক্ষ (Occasion), কারণ (Cause) বা ফলাফল (Effect)", "কেবল আসামির চরিত্র", "প্রতিবেশীর মতামত"),
+        correctIndex = 1, reference = "Section 7, Evidence Act 1872",
+        explanationEn = "Section 7 covers occasion, cause, effect, state of things, and opportunity (e.g., footprints or bloodstains on the ground near a murder scene). Motive, preparation, and conduct fall under Section 8.",
+        explanationBn = "ধারা ৭ উপলক্ষ, কারণ, ফলাফল ও সুযোগকে প্রাসঙ্গিক করে (যেমন ঘটনাস্থলের পায়ের ছাপ)। উদ্দেশ্য, প্রস্তুতি ও আচরণ ধারা ৮-এ।"
+    ),
+    McqQuestion(
+        id = "ea_31", actId = "evidence_1872",
+        topicEn = "Relevancy & Preliminary", topicBn = "প্রাসঙ্গিকতা ও প্রারম্ভিক",
+        questionEn = "Under Section 8 of the Evidence Act, motive, preparation, and previous or subsequent CONDUCT are relevant. Does 'conduct' include mere statements?",
+        questionBn = "ধারা ৮ অনুযায়ী উদ্দেশ্য, প্রস্তুতি এবং পূর্ববর্তী বা পরবর্তী আচরণ প্রাসঙ্গিক। কেবল মৌখিক বিবৃতি কি 'আচরণ'-এর অন্তর্ভুক্ত?",
+        optionsEn = listOf("Yes, always", "No, unless the statement accompanies and explains acts other than statements (Explanation 1)", "Only if written in a diary", "Only if said to police"),
+        optionsBn = listOf("হ্যাঁ, সর্বদা", "না, যদি না বিবৃতিটি অন্য কোনো কাজের সাথে যুক্ত হয়ে সেই কাজকে ব্যাখ্যা করে (ব্যাখ্যা ১)", "ডায়েরিতে লিখলে", "পুলিশকে বললে"),
+        correctIndex = 1, reference = "Section 8, Explanation 1, Evidence Act 1872",
+        explanationEn = "Explanation 1 excludes bare statements from 'conduct' unless they accompany and explain an act (e.g., absconding right after an accusation).",
+        explanationBn = "ব্যাখ্যা ১ অনুযায়ী কেবল বিবৃতি 'আচরণ' নয়; তবে কোনো কাজের সাথে যুক্ত হয়ে তা ব্যাখ্যা করলে সেটি প্রাসঙ্গিক হয়।"
+    ),
+    McqQuestion(
+        id = "ea_32", actId = "evidence_1872",
+        topicEn = "Relevancy & Preliminary", topicBn = "প্রাসঙ্গিকতা ও প্রারম্ভিক",
+        questionEn = "Under Section 14 of the Evidence Act, facts showing the existence of any state of mind (such as intention, knowledge, good faith, negligence, rashness, ill-will) are relevant when:",
+        questionBn = "ধারা ১৪ অনুযায়ী অভিপ্রায়, জ্ঞান, সরল বিশ্বাস, অবহেলা বা বিদ্বেষের মতো মানসিক অবস্থার ঘটনা কখন প্রাসঙ্গিক?",
+        optionsEn = listOf("Always, even if unrelated", "When the existence of such state of mind is in issue or relevant, showing it exists in reference to the particular matter in question", "Only in civil suits", "Never in criminal cases"),
+        optionsBn = listOf("অসম্পর্কিত হলেও সর্বদা", "যখন নির্দিষ্ট ওই বিষয়টি সম্পর্কেই মানসিক অবস্থা বিচার্য বা প্রাসঙ্গিক হয়", "কেবল দেওয়ানি মামলায়", "ফৌজদারি মামলায় কখনোই নয়"),
+        correctIndex = 1, reference = "Section 14, Explanation 1, Evidence Act 1872",
+        explanationEn = "Explanation 1 clarifies that the state of mind must relate to the specific matter in question, not general disposition toward bad conduct.",
+        explanationBn = "ব্যাখ্যা ১ অনুযায়ী সাধারণ চারিত্রিক প্রবণতা নয়, বরং নির্দিষ্ট বিরোধীয় ঘটনার সাথে সম্পর্কিত মানসিক অবস্থাই প্রাসঙ্গিক।"
+    ),
+    McqQuestion(
+        id = "ea_33", actId = "evidence_1872",
+        topicEn = "Admissions & Confessions", topicBn = "স্বীকৃতি ও দোষস্বীকারোক্তি",
+        questionEn = "Under Section 17 of the Evidence Act, an 'Admission' is a statement (oral, documentary, or electronic) which suggests any inference as to any fact in issue or relevant fact, made by:",
+        questionBn = "ধারা ১৭ অনুযায়ী 'স্বীকৃতি' (Admission) হলো এমন এক বিবৃতি যা বিচার্য বা প্রাসঙ্গিক ঘটনা সম্পর্কে অনুমান সৃষ্টি করে এবং তা প্রদত্ত হয়:",
+        optionsEn = listOf("Only a Judge", "Any of the persons mentioned in Sections 18–20 (parties, agents, persons with joint interest, etc.)", "Any stranger", "Only police officers"),
+        optionsBn = listOf("কেবল বিচারক", "ধারা ১৮–২০-এ উল্লিখিত ব্যক্তিদের (পক্ষ, এজেন্ট, যৌথ স্বার্থধারী ইত্যাদি) দ্বারা", "যেকোনো অপরিচিত ব্যক্তি", "কেবল পুলিশ"),
+        correctIndex = 1, reference = "Sections 17–20, Evidence Act 1872",
+        explanationEn = "Every confession is an admission, but not every admission is a confession. Admissions apply to both civil and criminal cases and must be made by persons listed in ss.18–20.",
+        explanationBn = "প্রতিটি দোষস্বীকারোক্তিই স্বীকৃতি, কিন্তু প্রতিটি স্বীকৃতি দোষস্বীকারোক্তি নয়। ধারা ১৮–২০ অনুযায়ী নির্দিষ্ট ব্যক্তিরাই স্বীকৃতি দিতে পারেন।"
+    ),
+    McqQuestion(
+        id = "ea_34", actId = "evidence_1872",
+        topicEn = "Admissions & Confessions", topicBn = "স্বীকৃতি ও দোষস্বীকারোক্তি",
+        questionEn = "Under Section 21 of the Evidence Act, admissions are generally relevant and may be proved AGAINST the maker, and NOT on his behalf, EXCEPT when:",
+        questionBn = "ধারা ২১ অনুযায়ী সাধারণত স্বীকৃতি প্রদানকারীর বিরুদ্ধে প্রমাণ করা যায়, তার পক্ষে নয়; তবে কোন ব্যতিক্রমে তার পক্ষে প্রমাণ করা যায়?",
+        optionsEn = listOf("Never allowed", "If maker were dead it would be relevant under s.32, or it relates to a state of mind/body accompanied by conduct, or it is relevant otherwise than as an admission", "Only when typed", "Whenever plaintiff requests"),
+        optionsBn = listOf("কখনোই অনুমোদিত নয়", "মৃত্যু হলে ধারা ৩২ অনুযায়ী প্রাসঙ্গিক হতো, বা আচরণযুক্ত মানসিক/শারীরিক অবস্থা, বা স্বীকৃতি ছাড়া অন্য কারণে প্রাসঙ্গিক হলে", "টাইপ করা হলে", "বাদী চাইলেই"),
+        correctIndex = 1, reference = "Section 21, Evidence Act 1872",
+        explanationEn = "Self-serving admissions are ordinarily barred to prevent fabrication; s.21 carves out 3 narrow exceptions where a maker may prove his own statement.",
+        explanationBn = "নিজের পক্ষে তৈরি বিবৃতি রোধে সাধারণত নিজের পক্ষে স্বীকৃতি অগ্রহণযোগ্য, তবে ধারা ২১-এ ৩টি সুনির্দিষ্ট ব্যতিক্রম আছে।"
+    ),
+    McqQuestion(
+        id = "ea_35", actId = "evidence_1872",
+        topicEn = "Admissions & Confessions", topicBn = "স্বীকৃতি ও দোষস্বীকারোক্তি",
+        questionEn = "Under Section 23 of the Evidence Act, in CIVIL cases, no admission is relevant if made upon an express condition that evidence of it is not to be given (i.e., 'without prejudice' settlement talks). Does s.23 apply to criminal cases?",
+        questionBn = "ধারা ২৩ অনুযায়ী দেওয়ানি মামলায় 'বিনা ক্ষতিতে' (without prejudice) সমঝোতা আলোচনার স্বীকৃতি প্রাসঙ্গিক নয়। এটি কি ফৌজদারি মামলায় প্রযোজ্য?",
+        optionsEn = listOf("Yes, equally", "No, Section 23 applies ONLY to civil cases", "Only to murder trials", "Only in appeal"),
+        optionsBn = listOf("হ্যাঁ, সমানভাবে", "না, ধারা ২৩ কেবল দেওয়ানি মামলায় প্রযোজ্য", "কেবল হত্যা মামলায়", "কেবল আপিলে"),
+        correctIndex = 1, reference = "Section 23, Evidence Act 1872",
+        explanationEn = "Section 23 protects candid compromise negotiations exclusively in civil cases so parties can settle disputes freely without fear of statements being used against them.",
+        explanationBn = "দেওয়ানি বিরোধে স্বাধীন সমঝোতা আলোচনাকে উৎসাহিত করতে ধারা ২৩ কেবল দেওয়ানি মামলাতেই প্রযোজ্য।"
+    ),
+    McqQuestion(
+        id = "ea_36", actId = "evidence_1872",
+        topicEn = "Admissions & Confessions", topicBn = "স্বীকৃতি ও দোষস্বীকারোক্তি",
+        questionEn = "Under Section 26 of the Evidence Act, a confession made by a person whilst in the CUSTODY of a police officer cannot be proved against him UNLESS made:",
+        questionBn = "ধারা ২৬ অনুযায়ী পুলিশ হেফাজতে থাকাকালীন কোনো ব্যক্তির দোষস্বীকারোক্তি তার বিরুদ্ধে প্রমাণ করা যায় না, যদি না তা করা হয়:",
+        optionsEn = listOf("Before a lawyer", "In the immediate presence of a Magistrate", "Before two villagers", "Over telephone"),
+        optionsBn = listOf("আইনজীবীর সামনে", "একজন ম্যাজিস্ট্রেটের প্রত্যক্ষ উপস্থিতিতে", "দুইজন গ্রামবাসীর সামনে", "ফোনের মাধ্যমে"),
+        correctIndex = 1, reference = "Section 26, Evidence Act 1872",
+        explanationEn = "While s.25 bars confessions TO a police officer even outside custody, s.26 bars confessions to ANY person while in police custody unless made in the immediate presence of a Magistrate.",
+        explanationBn = "ধারা ২৫ পুলিশকে দেওয়া যেকোনো দোষস্বীকারোক্তি নিষিদ্ধ করে, আর ধারা ২৬ পুলিশ হেফাজতে অন্য কাউকে দেওয়া দোষস্বীকারোক্তি নিষিদ্ধ করে—একমাত্র ব্যতিক্রম ম্যাজিস্ট্রেটের প্রত্যক্ষ উপস্থিতি।"
+    ),
+    McqQuestion(
+        id = "ea_37", actId = "evidence_1872",
+        topicEn = "Admissions & Confessions", topicBn = "স্বীকৃতি ও দোষস্বীকারোক্তি",
+        questionEn = "Under Section 28 of the Evidence Act, if a confession made under inducement/threat/promise (s.24) is later made AFTER the impression caused by such inducement/threat/promise has been fully removed:",
+        questionBn = "ধারা ২৮ অনুযায়ী প্রলোভন, ভয় বা প্রতিশ্রুতির প্রভাব সম্পূর্ণ দূর হওয়ার পর দোষস্বীকারোক্তি করলে তা কি প্রাসঙ্গিক হবে?",
+        optionsEn = listOf("No, permanently barred", "Yes, it becomes relevant", "Only if written in English", "Only with HCD leave"),
+        optionsBn = listOf("না, স্থায়ীভাবে নিষিদ্ধ", "হ্যাঁ, সেটি প্রাসঙ্গিক হবে", "ইংরেজিতে লিখলে", "হাইকোর্টের অনুমতিতে"),
+        correctIndex = 1, reference = "Section 28, Evidence Act 1872",
+        explanationEn = "Section 28 lifts the s.24 bar once the Court is satisfied that the improper inducement, threat, or promise has been completely removed from the accused's mind.",
+        explanationBn = "ধারা ২৮ অনুযায়ী আদালতের সন্তুষ্টি সাপেক্ষে পূর্বের ভয় বা প্রলোভনের প্রভাব পুরোপুরি দূর হলে পরবর্তী দোষস্বীকারোক্তি প্রাসঙ্গিক হয়।"
+    ),
+    McqQuestion(
+        id = "ea_38", actId = "evidence_1872",
+        topicEn = "Admissions & Confessions", topicBn = "স্বীকৃতি ও দোষস্বীকারোক্তি",
+        questionEn = "Under Section 31 of the Evidence Act, admissions are NOT conclusive proof of the matters admitted, but they may operate as:",
+        questionBn = "ধারা ৩১ অনুযায়ী স্বীকৃতি (Admission) স্বীকৃত বিষয়ের চূড়ান্ত প্রমাণ নয়, তবে তা কী হিসেবে কাজ করতে পারে?",
+        optionsEn = listOf("Res Judicata", "Estoppel", "Confession", "Perjury"),
+        optionsBn = listOf("রেস জুডিকাটা", "স্টপেল বা বাধা (Estoppel)", "দোষস্বীকারোক্তি", "মিথ্যা সাক্ষ্য"),
+        correctIndex = 1, reference = "Section 31, Evidence Act 1872",
+        explanationEn = "A party can explain away an erroneous admission unless it meets the statutory conditions of Estoppel under Section 115.",
+        explanationBn = "ধারা ৩১ অনুযায়ী স্বীকৃতি চূড়ান্ত প্রমাণ নয় (তা ভুল প্রমাণ করা যায়), তবে শর্ত পূরণ হলে তা স্টপেল (ধারা ১১৫) হিসেবে কার্যকর হতে পারে।"
+    ),
+    McqQuestion(
+        id = "ea_39", actId = "evidence_1872",
+        topicEn = "Statements, Judgments & Opinions", topicBn = "বিবৃতি, রায় ও বিশেষজ্ঞ মতামত",
+        questionEn = "How many clauses of relevant statements by persons who are dead or cannot be found are listed under Section 32 of the Evidence Act?",
+        questionBn = "ধারা ৩২ অনুযায়ী মৃত বা অনুপস্থিত ব্যক্তির প্রাসঙ্গিক বিবৃতির কয়টি শ্রেণি/দফা রয়েছে?",
+        optionsEn = listOf("Four", "Six", "Eight", "Ten"),
+        optionsBn = listOf("৪টি", "৬টি", "৮টি", "১০টি"),
+        correctIndex = 2, reference = "Section 32, Evidence Act 1872",
+        explanationEn = "Section 32 has 8 clauses: (1) cause of death (dying declaration), (2) ordinary course of business, (3) against interest, (4) public right/custom, (5) relationship, (6) will/deed family affairs, (7) transaction document, (8) collective opinion/feeling.",
+        explanationBn = "ধারা ৩২-এ ৮টি দফা আছে, যার মধ্যে সবচেয়ে গুরুত্বপূর্ণ হলো দফা (১) মৃত্যুর কারণ সম্পর্কিত মৃত্যুকালীন ঘোষণা।"
+    ),
+    McqQuestion(
+        id = "ea_40", actId = "evidence_1872",
+        topicEn = "Statements, Judgments & Opinions", topicBn = "বিবৃতি, রায় ও বিশেষজ্ঞ মতামত",
+        questionEn = "Is expectation of imminent death strictly required for a Dying Declaration under Section 32(1) of the Evidence Act (unlike English law)?",
+        questionBn = "ইংরেজি আইনের বিপরীতে সাক্ষ্য আইনের ধারা ৩২(১) অনুযায়ী মৃত্যুকালীন ঘোষণার সময় আসন্ন মৃত্যুর আশঙ্কা থাকা কি বাধ্যতামূলক?",
+        optionsEn = listOf("Yes, strictly required", "No, it is relevant whether or not the declarant was under expectation of death when making it", "Only in suicide cases", "Only if recorded by a doctor"),
+        optionsBn = listOf("হ্যাঁ, বাধ্যতামূলক", "না, মৃত্যুর আশঙ্কা থাকুক বা না থাকুক বিবৃতিটি প্রাসঙ্গিক", "কেবল আত্মহত্যার ক্ষেত্রে", "কেবল চিকিৎসক রেকর্ড করলে"),
+        correctIndex = 1, reference = "Section 32(1), Evidence Act 1872",
+        explanationEn = "Under s.32(1), a dying declaration is admissible in BOTH civil and criminal cases and regardless of whether the maker anticipated death at the time.",
+        explanationBn = "ধারা ৩২(১) অনুযায়ী মৃত্যুকালীন ঘোষণা দেওয়ানি ও ফৌজদারি উভয় মামলায় প্রাসঙ্গিক এবং আসন্ন মৃত্যুর আশঙ্কা থাকা শর্ত নয়।"
+    ),
+    McqQuestion(
+        id = "ea_41", actId = "evidence_1872",
+        topicEn = "Statements, Judgments & Opinions", topicBn = "বিবৃতি, রায় ও বিশেষজ্ঞ মতামত",
+        questionEn = "Under Section 34 of the Evidence Act, entries in books of account regularly kept in the course of business are relevant, BUT:",
+        questionBn = "ধারা ৩৪ অনুযায়ী নিয়মিতভাবে রক্ষিত হিসাবের খাতার এন্ট্রি প্রাসঙ্গিক, তবে:",
+        optionsEn = listOf("They are conclusive proof alone", "Such statements shall NOT alone be sufficient evidence to charge any person with liability", "They apply only to banks", "They are barred completely"),
+        optionsBn = listOf("এটি একাই চূড়ান্ত প্রমাণ", "কেবল ওই এন্ট্রি এককভাবে কাউকে দায়ী করার জন্য যথেষ্ট সাক্ষ্য হবে না", "কেবল ব্যাংকে প্রযোজ্য", "সম্পূর্ণ নিষিদ্ধ"),
+        correctIndex = 1, reference = "Section 34, Evidence Act 1872",
+        explanationEn = "Corroboration is required under Section 34 — bare account-book entries cannot by themselves fix monetary liability on someone.",
+        explanationBn = "ধারা ৩৪ অনুযায়ী হিসাবের খাতার এন্ট্রির পাশাপাশি সমর্থনকারী (Corroborative) সাক্ষ্য থাকা প্রয়োজন।"
+    ),
+    McqQuestion(
+        id = "ea_42", actId = "evidence_1872",
+        topicEn = "Statements, Judgments & Opinions", topicBn = "বিবৃতি, রায় ও বিশেষজ্ঞ মতামত",
+        questionEn = "Under Section 41 of the Evidence Act, a final judgment of a competent Court in probate, matrimonial, admiralty, or insolvency jurisdiction operates as:",
+        questionBn = "ধারা ৪১ অনুযায়ী প্রোবেট, বৈবাহিক, নৌ-আদালত বা দেউলিয়া এখতিয়ারের চূড়ান্ত রায় কী হিসেবে কাজ করে?",
+        optionsEn = listOf("Judgment in personam only", "Judgment in rem (conclusive proof of legal status against the whole world)", "Hearsay evidence", "Non-binding opinion"),
+        optionsBn = listOf("কেবল পক্ষদের ওপর প্রযোজ্য রায়", "সবার ওপর প্রযোজ্য চূড়ান্ত রায় (Judgment in rem)", "শ্রুত সাক্ষ্য", "মতামতমূলক রায়"),
+        correctIndex = 1, reference = "Section 41, Evidence Act 1872",
+        explanationEn = "Judgments in rem under s.41 determine legal status/title against the entire world (conclusive proof unless fraud/lack of jurisdiction is shown under s.44).",
+        explanationBn = "ধারা ৪১-এর রায়সমূহ সমগ্র বিশ্বের বিরুদ্ধে আইনগত মর্যাদার চূড়ান্ত প্রমাণ (তবে ধারা ৪৪ অনুযায়ী প্রতারণা বা এখতিয়ারহীনতা দেখানো যায়)।"
+    ),
+    McqQuestion(
+        id = "ea_43", actId = "evidence_1872",
+        topicEn = "Statements, Judgments & Opinions", topicBn = "বিবৃতি, রায় ও বিশেষজ্ঞ মতামত",
+        questionEn = "Under Section 47 of the Evidence Act, whose opinion is relevant regarding the HANDWRITING of a person?",
+        questionBn = "ধারা ৪৭ অনুযায়ী কোনো ব্যক্তির হাতের লেখা সম্পর্কে কার মতামত প্রাসঙ্গিক?",
+        optionsEn = listOf("Any stranger", "Any person acquainted with the handwriting of the person by whom it is supposed to be written", "Only a police constable", "Only a Judge"),
+        optionsBn = listOf("যেকোনো অপরিচিত ব্যক্তি", "যিনি ওই ব্যক্তির হাতের লেখার সাথে পরিচিত (Acquainted)", "কেবল পুলিশ কনস্টেবল", "কেবল বিচারক"),
+        correctIndex = 1, reference = "Section 47, Evidence Act 1872",
+        explanationEn = "Acquaintance comes from seeing the person write, receiving documents purporting to be written by him, or having documents regularly submitted in business. Handwriting experts fall under s.45.",
+        explanationBn = "ধারা ৪৭-এ পরিচিত ব্যক্তির মতামত প্রাসঙ্গিক; হস্তাক্ষর বিশেষজ্ঞের মতামত ধারা ৪৫-এ।"
+    ),
+    McqQuestion(
+        id = "ea_44", actId = "evidence_1872",
+        topicEn = "Statements, Judgments & Opinions", topicBn = "বিবৃতি, রায় ও বিশেষজ্ঞ মতামত",
+        questionEn = "Under Section 53 of the Evidence Act, in CRIMINAL proceedings, the fact that the accused is of a GOOD character is:",
+        questionBn = "ধারা ৫৩ অনুযায়ী ফৌজদারি মামলায় আসামির 'সচ্চরিত্র' (Good Character)-এর প্রমাণ:",
+        optionsEn = listOf("Irrelevant", "Relevant", "Relevant only after conviction", "Barred completely"),
+        optionsBn = listOf("অপ্রাসঙ্গিক", "প্রাসঙ্গিক", "কেবল দণ্ডের পর প্রাসঙ্গিক", "সম্পূর্ণ নিষিদ্ধ"),
+        correctIndex = 1, reference = "Sections 53 & 54, Evidence Act 1872",
+        explanationEn = "In criminal cases, good character is always relevant (s.53), whereas BAD character is irrelevant unless evidence has been given that he has good character, or character itself is in issue (s.54).",
+        explanationBn = "ফৌজদারি মামলায় আসামির সচ্চরিত্র সর্বদা প্রাসঙ্গিক (ধারা ৫৩), কিন্তু দুশ্চরিত্র অপ্রাসঙ্গিক যদি না সচ্চরিত্রের প্রমাণ দেওয়া হয় (ধারা ৫৪)।"
+    ),
+    McqQuestion(
+        id = "ea_45", actId = "evidence_1872",
+        topicEn = "Proof & Documents", topicBn = "প্রমাণ ও দালিলিক সাক্ষ্য",
+        questionEn = "Under Section 56 of the Evidence Act, which facts need NOT be proved by either party?",
+        questionBn = "ধারা ৫৬ অনুযায়ী কোন ঘটনাগুলো কোনো পক্ষের প্রমাণ করার প্রয়োজন নেই?",
+        optionsEn = listOf("Private debts", "Facts of which the Court will take judicial notice (listed in s.57)", "Ownership of land", "Medical bills"),
+        optionsBn = listOf("ব্যক্তিগত ঋণ", "আদালত কর্তৃক বিচারিক দৃষ্টিগোচরে নেওয়া (Judicial Notice) ঘটনা (ধারা ৫৭)", "জমির মালিকানা", "চিকিৎসা বিল"),
+        correctIndex = 1, reference = "Sections 56 & 57, Evidence Act 1872",
+        explanationEn = "Facts judicially noticeable under s.57 (laws in force, public holidays, geographical divisions, official seals) and admitted facts under s.58 need not be proved.",
+        explanationBn = "ধারা ৫৭-এ উল্লিখিত বিচারিক দৃষ্টিগোচরযোগ্য ঘটনা এবং ধারা ৫৮-এ স্বীকৃত ঘটনা প্রমাণের প্রয়োজন নেই।"
+    ),
+    McqQuestion(
+        id = "ea_46", actId = "evidence_1872",
+        topicEn = "Proof & Documents", topicBn = "প্রমাণ ও দালিলিক সাক্ষ্য",
+        questionEn = "Under Section 60 of the Evidence Act, oral evidence must in ALL cases whatever be:",
+        questionBn = "ধারা ৬০ অনুযায়ী মৌখিক সাক্ষ্য সকল ক্ষেত্রে অবশ্যই হতে হবে:",
+        optionsEn = listOf("Written down first", "Direct (heard/seen/perceived by the witness himself — excluding hearsay)", "Approved by police", "Given by a relative"),
+        optionsBn = listOf("আগে লিখিত", "প্রত্যক্ষ (Direct — সাক্ষী নিজে দেখেছেন, শুনেছেন বা অনুভব করেছেন)", "পুলিশ অনুমোদিত", "আত্মীয়ের দ্বারা প্রদত্ত"),
+        correctIndex = 1, reference = "Section 60, Evidence Act 1872",
+        explanationEn = "Section 60 codifies the rule against hearsay: oral evidence must be direct from the witness whose senses perceived the fact.",
+        explanationBn = "ধারা ৬০ শ্রুত সাক্ষ্য (Hearsay) বর্জন করে প্রত্যক্ষ সাক্ষ্যের নীতি প্রতিষ্ঠা করে।"
+    ),
+    McqQuestion(
+        id = "ea_47", actId = "evidence_1872",
+        topicEn = "Proof & Documents", topicBn = "প্রমাণ ও দালিলিক সাক্ষ্য",
+        questionEn = "Under Section 63 of the Evidence Act, which of the following is SECONDARY evidence?",
+        questionBn = "ধারা ৬৩ অনুযায়ী নিচের কোনটি 'মাধ্যমিক সাক্ষ্য' (Secondary Evidence)?",
+        optionsEn = listOf("The original deed itself", "Certified copies, mechanical copies compared with original, and oral accounts of contents by one who saw it", "Unsigned blank paper", "A witness's guess"),
+        optionsBn = listOf("মূল দলিল নিজে", "প্রত্যয়িত অনুলিপি, মূল দলিলের সাথে মিলিয়ে দেখা কপি এবং প্রত্যক্ষদর্শীর মৌখিক বিবরণ", "স্বাক্ষরবিহীন সাদা কাগজ", "সাক্ষীর অনুমান"),
+        correctIndex = 1, reference = "Section 63, Evidence Act 1872",
+        explanationEn = "Primary evidence is the original document itself (s.62). Section 63 defines 5 types of secondary evidence, admissible only under the conditions of Section 65.",
+        explanationBn = "মূল দলিল হলো প্রাথমিক সাক্ষ্য (ধারা ৬২)। প্রত্যয়িত অনুলিপি ও তুলনামূলক কপি হলো মাধ্যমিক সাক্ষ্য (ধারা ৬৩), যা ধারা ৬৫-এর শর্তে গ্রহণযোগ্য।"
+    ),
+    McqQuestion(
+        id = "ea_48", actId = "evidence_1872",
+        topicEn = "Proof & Documents", topicBn = "প্রমাণ ও দালিলিক সাক্ষ্য",
+        questionEn = "Under Section 65 of the Evidence Act, secondary evidence of a document may be given when:",
+        questionBn = "ধারা ৬৫ অনুযায়ী কোন পরিস্থিতিতে দলিলের মাধ্যমিক সাক্ষ্য (Secondary Evidence) দেওয়া যায়?",
+        optionsEn = listOf("Whenever convenient to skip originals", "Original is in adversary's possession (after notice s.66), lost/destroyed, not easily movable, or is a public document", "Whenever lawyer requests", "Only for handwritten notes"),
+        optionsBn = listOf("সুবিধা মতো যেকোনো সময়", "মূল দলিল প্রতিপক্ষের দখলে থাকলে (নোটিশ সাপেক্ষে), হারিয়ে/নষ্ট হলে, অস্থানান্তরযোগ্য হলে বা সরকারি দলিল হলে", "আইনজীবী চাইলেই", "হাতে লেখা হলে"),
+        correctIndex = 1, reference = "Section 65, Evidence Act 1872",
+        explanationEn = "Section 64 demands primary evidence generally; Section 65 lists the 7 specific situations where secondary evidence becomes admissible.",
+        explanationBn = "সাধারণ নিয়ম হলো প্রাথমিক সাক্ষ্য (ধারা ৬৪); তবে ধারা ৬৫-এর ৭টি নির্দিষ্ট অবস্থায় মাধ্যমিক সাক্ষ্য গ্রহণযোগ্য।"
+    ),
+    McqQuestion(
+        id = "ea_49", actId = "evidence_1872",
+        topicEn = "Proof & Documents", topicBn = "প্রমাণ ও দালিলিক সাক্ষ্য",
+        questionEn = "Under Section 68 of the Evidence Act, to prove a document required by law to be attested (e.g., mortgage or gift deed), at least how many attesting witnesses must be called (if alive and capable)?",
+        questionBn = "ধারা ৬৮ অনুযায়ী প্রত্যয়ন বাধ্যতামূলক এমন দলিল প্রমাণের জন্য কমপক্ষে কতজন প্রত্যয়নকারী সাক্ষী ডাকতে হয়?",
+        optionsEn = listOf("All attesting witnesses", "At least one attesting witness", "Five witnesses", "None"),
+        optionsBn = listOf("সকল সাক্ষী", "কমপক্ষে একজন প্রত্যয়নকারী সাক্ষী", "৫ জন সাক্ষী", "একজনও নয়"),
+        correctIndex = 1, reference = "Section 68, Evidence Act 1872",
+        explanationEn = "Section 68 requires at least one attesting witness to prove execution (Note: proviso exempts registered documents other than Wills unless execution is specifically denied).",
+        explanationBn = "ধারা ৬৮ অনুযায়ী কমপক্ষে একজন প্রত্যয়নকারী সাক্ষী ডাকতে হয় (উইল ছাড়া নিবন্ধিত দলিলের ক্ষেত্রে সম্পাদন অস্বীকার না করলে ছাড় আছে)।"
+    ),
+    McqQuestion(
+        id = "ea_50", actId = "evidence_1872",
+        topicEn = "Proof & Documents", topicBn = "প্রমাণ ও দালিলিক সাক্ষ্য",
+        questionEn = "Under Section 73 of the Evidence Act, who may direct any person present in Court to write words/figures for comparison of handwriting/signature?",
+        questionBn = "ধারা ৭৩ অনুযায়ী হাতের লেখা বা স্বাক্ষর মেলানোর জন্য আদালতে উপস্থিত ব্যক্তিকে লিখতে বা স্বাক্ষর করতে কে নির্দেশ দিতে পারেন?",
+        optionsEn = listOf("The Police Officer", "The Court", "The opposing lawyer", "The clerk"),
+        optionsBn = listOf("পুলিশ অফিসার", "আদালত (The Court)", "প্রতিপক্ষের আইনজীবী", "কেরানি"),
+        correctIndex = 1, reference = "Section 73, Evidence Act 1872",
+        explanationEn = "Section 73 empowers the Court itself to compare disputed signatures/handwriting/fingerprints with admitted or proved specimens and compel writing in Court.",
+        explanationBn = "ধারা ৭৩ আদালতকে স্বয়ং স্বাক্ষর বা হাতের লেখা তুলনা করার এবং উপস্থিত ব্যক্তিকে নমুনা লেখার নির্দেশ দেওয়ার ক্ষমতা দেয়।"
+    ),
+    McqQuestion(
+        id = "ea_51", actId = "evidence_1872",
+        topicEn = "Proof & Documents", topicBn = "প্রমাণ ও দালিলিক সাক্ষ্য",
+        questionEn = "Under Section 76 of the Evidence Act, every public officer having custody of a public document which any person has a right to inspect shall give on demand a:",
+        questionBn = "ধারা ৭৬ অনুযায়ী সরকারি দলিলের হেফাজতকারী কর্মকর্তা বৈধ চাহিদার ভিত্তিতে ফি সাপেক্ষে কী প্রদান করতে বাধ্য?",
+        optionsEn = listOf("Original document permanently", "Certified copy with certificate signed and dated", "Oral summary only", "Private opinion"),
+        optionsBn = listOf("স্থায়ীভাবে মূল দলিল", "স্বাক্ষর ও তারিখযুক্ত প্রত্যয়িত অনুলিপি (Certified Copy)", "মৌখিক সারাংশ", "ব্যক্তিগত মতামত"),
+        correctIndex = 1, reference = "Sections 76 & 77, Evidence Act 1872",
+        explanationEn = "Certified copies issued under s.76 may be produced in proof of the contents of public documents under s.77 without bringing original public registers to Court.",
+        explanationBn = "ধারা ৭৬ অনুযায়ী প্রদত্ত প্রত্যয়িত অনুলিপি ধারা ৭৭ অনুযায়ী মূল সরকারি নথি না এনেই আদালতে প্রমাণ হিসেবে দাখিল করা যায়।"
+    ),
+    McqQuestion(
+        id = "ea_52", actId = "evidence_1872",
+        topicEn = "Proof & Documents", topicBn = "প্রমাণ ও দালিলিক সাক্ষ্য",
+        questionEn = "Under Section 91 of the Evidence Act, when terms of a contract/grant/disposition of property are reduced to a document, what evidence can prove its terms?",
+        questionBn = "ধারা ৯১ অনুযায়ী কোনো চুক্তি বা সম্পত্তি হস্তান্তরের শর্ত দলিলে লিপিবদ্ধ থাকলে তা কীভাবে প্রমাণ করতে হবে?",
+        optionsEn = listOf("Any oral testimony freely", "Only the document itself, or secondary evidence where admissible", "Neighbour's hearsay", "Lawyer's memory"),
+        optionsBn = listOf("যেকোনো মৌখিক সাক্ষ্য", "কেবল দলিলটি নিজেই অথবা গ্রহণযোগ্য ক্ষেত্রে তার মাধ্যমিক সাক্ষ্য", "প্রতিবেশীর শ্রুত কথা", "আইনজীবীর স্মৃতি"),
+        correctIndex = 1, reference = "Section 91, Evidence Act 1872",
+        explanationEn = "Section 91 bars oral evidence of written contract terms (Best Evidence Rule); Section 92 bars oral evidence to contradict/vary/add/subtract from those terms.",
+        explanationBn = "ধারা ৯১ লিখিত চুক্তির শর্ত প্রমাণে মৌখিক সাক্ষ্য নিষিদ্ধ করে; ধারা ৯২ লিখিত শর্ত পরিবর্তন বা খণ্ডনের জন্য মৌখিক সাক্ষ্য নিষিদ্ধ করে।"
+    ),
+    McqQuestion(
+        id = "ea_53", actId = "evidence_1872",
+        topicEn = "Proof & Documents", topicBn = "প্রমাণ ও দালিলিক সাক্ষ্য",
+        questionEn = "Under Section 93 of the Evidence Act, when the language used in a document is on its face ambiguous or defective (Patent Ambiguity), may evidence be given to cure the defect?",
+        questionBn = "ধারা ৯৩ অনুযায়ী কোনো দলিলের ভাষা আপাতদৃষ্টিতেই অস্পষ্ট বা ত্রুটিপূর্ণ হলে (Patent Ambiguity) তা ব্যাখ্যা করার সাক্ষ্য দেওয়া যায় কি?",
+        optionsEn = listOf("Yes, always", "No, evidence may NOT be given of facts showing its meaning or supplying defects", "Only oral evidence", "Only by the buyer"),
+        optionsBn = listOf("হ্যাঁ, সর্বদা", "না, আপাত অস্পষ্টতা দূর করতে বা ঘাটতি পূরণে সাক্ষ্য দেওয়া যায় না", "কেবল মৌখিক সাক্ষ্য", "কেবল ক্রেতা দিতে পারেন"),
+        correctIndex = 1, reference = "Section 93, Evidence Act 1872",
+        explanationEn = "Patent ambiguity (s.93, e.g., blank price left in deed) CANNOT be cured by extrinsic evidence. Latent ambiguity (s.95–97) MAY be explained by evidence.",
+        explanationBn = "প্রকাশ্য অস্পষ্টতা (Patent Ambiguity, ধারা ৯৩) বাইরের সাক্ষ্য দিয়ে দূর করা যায় না; কিন্তু অপ্রকাশ্য অস্পষ্টতা (Latent Ambiguity, ধারা ৯৫–৯৭) দূর করা যায়।"
+    ),
+    McqQuestion(
+        id = "ea_54", actId = "evidence_1872",
+        topicEn = "Burden of Proof & Presumptions", topicBn = "প্রমাণের ভার ও অনুমান",
+        questionEn = "Under Section 102 of the Evidence Act, on whom does the burden of proof lie in a suit or proceeding (tactical/evidential burden)?",
+        questionBn = "ধারা ১০২ অনুযায়ী কোনো মামলায় প্রমাণের ভার (Burden of Proof) কার ওপর বর্তায়?",
+        optionsEn = listOf("Always the defendant", "The person who would FAIL if no evidence at all were given on either side", "The Court", "The witness"),
+        optionsBn = listOf("সর্বদা বিবাদীর ওপর", "যদি কোনো পক্ষই সাক্ষ্য না দেয় তবে যে পক্ষ হেরে যাবে তার ওপর", "আদালতের ওপর", "সাক্ষীর ওপর"),
+        correctIndex = 1, reference = "Section 102, Evidence Act 1872",
+        explanationEn = "Unlike the fixed legal burden under s.101, the evidential burden under s.102 shifts during trial and rests on the party who would lose if no further evidence were led.",
+        explanationBn = "ধারা ১০২ অনুযায়ী কোনো পক্ষ সাক্ষ্য না দিলে যে পক্ষ পরাজিত হতো, প্রমাণের ভার তার ওপর থাকে (বিচারের সময় এটি স্থানান্তরিত হতে পারে)।"
+    ),
+    McqQuestion(
+        id = "ea_55", actId = "evidence_1872",
+        topicEn = "Burden of Proof & Presumptions", topicBn = "প্রমাণের ভার ও অনুমান",
+        questionEn = "Under Section 105 of the Evidence Act, when a person is accused of any offence, the burden of proving that his case falls within any GENERAL EXCEPTION of the Penal Code lies upon:",
+        questionBn = "ধারা ১০৫ অনুযায়ী আসামির অপরাধটি দণ্ডবিধির কোনো 'সাধারণ ব্যতিক্রম'-এর অন্তর্ভুক্ত—তা প্রমাণের ভার কার ওপর?",
+        optionsEn = listOf("The prosecution", "The accused person (and the Court shall presume absence of such circumstances)", "The complainant", "The police"),
+        optionsBn = listOf("রাষ্ট্রপক্ষের ওপর", "আসামির ওপর (এবং আদালত ব্যতিক্রমের অনুপস্থিতি অনুমান করবেন)", "বাদীর ওপর", "পুলিশের ওপর"),
+        correctIndex = 1, reference = "Section 105, Evidence Act 1872",
+        explanationEn = "Under s.105, the prosecution proves the offence beyond reasonable doubt, while the accused bears the burden of showing General Exceptions (e.g., insanity, private defence) on balance of probabilities.",
+        explanationBn = "ধারা ১০৫ অনুযায়ী সাধারণ ব্যতিক্রম (যেমন আত্মরক্ষা বা অপ্রকৃতিস্থতা) প্রমাণের ভার আসামির ওপর বর্তায়।"
+    ),
+    McqQuestion(
+        id = "ea_56", actId = "evidence_1872",
+        topicEn = "Burden of Proof & Presumptions", topicBn = "প্রমাণের ভার ও অনুমান",
+        questionEn = "Under Section 106 of the Evidence Act, when any fact is especially within the knowledge of any person, the burden of proving that fact is upon:",
+        questionBn = "ধারা ১০৬ অনুযায়ী কোনো তথ্য বিশেষভাবে কোনো ব্যক্তির জ্ঞানের মধ্যে থাকলে তা প্রমাণের ভার কার?",
+        optionsEn = listOf("The opposing party", "That person", "The Government", "The Court clerk"),
+        optionsBn = listOf("বিপক্ষ দলের", "ওই ব্যক্তিরই", "সরকারের", "আদালতের কেরানির"),
+        correctIndex = 1, reference = "Section 106, Evidence Act 1872",
+        explanationEn = "Classic illustration: a passenger caught travelling without a ticket bears the burden of proving he had a valid ticket under Section 106.",
+        explanationBn = "ধারা ১০৬-এর উদাহরণ: বিনা টিকিটে ভ্রমণকারীর বৈধ টিকিট ছিল কিনা—তা প্রমাণের ভার ওই যাত্রীর ওপর।"
+    ),
+    McqQuestion(
+        id = "ea_57", actId = "evidence_1872",
+        topicEn = "Burden of Proof & Presumptions", topicBn = "প্রমাণের ভার ও অনুমান",
+        questionEn = "Under Section 107 of the Evidence Act, when the question is whether a man is alive or dead, and it is shown he was alive within how many years, the burden of proving death is on the party affirming it?",
+        questionBn = "ধারা ১০৭ অনুযায়ী কোনো ব্যক্তি কত বছরের মধ্যে জীবিত ছিলেন প্রমাণিত হলে, তার মৃত্যু প্রমাণের ভার মৃত্যু দাবিকারীর ওপর বর্তায়?",
+        optionsEn = listOf("7 years", "12 years", "20 years", "30 years"),
+        optionsBn = listOf("৭ বছর", "১২ বছর", "২০ বছর", "৩০ বছর"),
+        correctIndex = 3, reference = "Section 107, Evidence Act 1872",
+        explanationEn = "Do not confuse s.107 (30 years alive presumption) with s.108 (7 years unheard-of presumption of death shifting burden to prove alive).",
+        explanationBn = "ধারা ১০৭ (৩০ বছরের মধ্যে জীবিত প্রমাণিত) এবং ধারা ১০৮ (৭ বছর নিখোঁজ থাকলে মৃত্যুর অনুমান)—এ দুটি গুলিয়ে ফেলা যাবে না।"
+    ),
+    McqQuestion(
+        id = "ea_58", actId = "evidence_1872",
+        topicEn = "Burden of Proof & Presumptions", topicBn = "প্রমাণের ভার ও অনুমান",
+        questionEn = "Under Section 114 of the Evidence Act, what kind of presumption may the Court raise regarding common course of natural events, human conduct, and public/private business?",
+        questionBn = "ধারা ১১৪ অনুযায়ী প্রাকৃতিক নিয়ম ও মানুষের স্বাভাবিক আচরণ সম্পর্কে আদালত কী ধরনের অনুমান করতে পারেন?",
+        optionsEn = listOf("Irrebuttable conclusive proof", "Rebuttable presumption of fact ('may presume')", "No presumption allowed", "Criminal conviction automatically"),
+        optionsBn = listOf("অখণ্ডনীয় চূড়ান্ত প্রমাণ", "খণ্ডনযোগ্য ঘটনাগত অনুমান ('may presume')", "অনুমান নিষিদ্ধ", "স্বয়ংক্রিয় দণ্ডাদেশ"),
+        correctIndex = 1, reference = "Section 114, Evidence Act 1872",
+        explanationEn = "Section 114 empowers the Court to draw permissive, rebuttable inferences — e.g., Illustration (a) possession of stolen goods soon after theft, or (e) official acts regularly performed.",
+        explanationBn = "ধারা ১১৪ খণ্ডনযোগ্য অনুমানের ক্ষমতা দেয় (যেমন চুরির পরপরই চোরাই মাল দখলে থাকা বা সরকারি কাজ নিয়মিতভাবে সম্পন্ন হওয়া)।"
+    ),
+    McqQuestion(
+        id = "ea_59", actId = "evidence_1872",
+        topicEn = "Estoppel, Privilege & Witnesses", topicBn = "স্টপেল, গোপনীয়তা ও সাক্ষী",
+        questionEn = "Under Section 116 of the Evidence Act, during the continuance of tenancy, a tenant is estopped from denying:",
+        questionBn = "ধারা ১১৬ অনুযায়ী ভাড়ার মেয়াদ চলাকালীন ভাড়াটিয়া কী অস্বীকার করতে বাধাগ্রস্ত (Estopped)?",
+        optionsEn = listOf("His own name", "That the landlord had title to such immovable property at the beginning of the tenancy", "The current rent amount", "That the landlord changed his phone number"),
+        optionsBn = listOf("নিজের নাম", "ভাড়া শুরুর সময় বাড়ির মালিকের সম্পত্তিতে স্বত্ব (Title) ছিল", "বর্তমান ভাড়ার পরিমাণ", "মালিকের ফোন নম্বর"),
+        correctIndex = 1, reference = "Section 116, Evidence Act 1872",
+        explanationEn = "Tenant's estoppel bars denying the landlord's title AT THE BEGINNING of the tenancy (though a tenant may show the landlord's title subsequently expired or transferred).",
+        explanationBn = "ধারা ১১৬ অনুযায়ী ভাড়াটিয়া ভাড়ার শুরুতে মালিকের স্বত্ব অস্বীকার করতে পারবেন না (তবে পরবর্তীতে স্বত্ব বিলুপ্ত হলে তা দেখাতে পারেন)।"
+    ),
+    McqQuestion(
+        id = "ea_60", actId = "evidence_1872",
+        topicEn = "Estoppel, Privilege & Witnesses", topicBn = "স্টপেল, গোপনীয়তা ও সাক্ষী",
+        questionEn = "Under Section 118 of the Evidence Act, who is competent to testify as a witness in Court?",
+        questionBn = "ধারা ১১৮ অনুযায়ী আদালতে সাক্ষ্য দেওয়ার যোগ্য (Competent Witness) কে?",
+        optionsEn = listOf("Only adults over 21", "All persons unless prevented from understanding questions or giving rational answers by tender years, extreme old age, or disease", "Only literate citizens", "Only males"),
+        optionsBn = listOf("কেবল ২১ বছরের ঊর্ধ্বে", "সকল ব্যক্তি—যদি না অতি শৈশব, বার্ধক্য বা রোগের কারণে প্রশ্ন বুঝতে বা যুক্তিসংগত উত্তর দিতে অক্ষম হন", "কেবল শিক্ষিত নাগরিক", "কেবল পুরুষ"),
+        correctIndex = 1, reference = "Section 118, Evidence Act 1872",
+        explanationEn = "Competency depends on intellectual capacity to understand and answer rationally — even a child or lunatic during a lucid interval can testify under s.118.",
+        explanationBn = "সাক্ষ্যের যোগ্যতা বয়স বা শিক্ষার ওপর নয়, বরং প্রশ্ন বোঝা ও যুক্তিসংগত উত্তর দেওয়ার সক্ষমতার ওপর নির্ভর করে।"
+    )
+)

@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Save
@@ -41,11 +42,13 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -61,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.ActsRegistry
 import com.example.data.UiStrings
+import com.example.model.DifficultyLevel
 import com.example.model.ParsedMcqDraft
 import com.example.ui.theme.BrassGold
 import com.example.ui.theme.LegalNavyDark
@@ -76,7 +80,14 @@ fun PdfImportScreen(
     onSetTargetAct: (String) -> Unit,
     onToggleDraft: (String) -> Unit,
     onUpdateDraft: (ParsedMcqDraft) -> Unit,
-    onSaveSelected: () -> Unit
+    onSaveSelected: () -> Unit,
+    onSetPasteText: (String) -> Unit,
+    onSetAiCount: (Int) -> Unit,
+    onSetAiDifficulty: (DifficultyLevel) -> Unit,
+    onUseLoadedPdfText: () -> Unit,
+    onGenerateFromBareAct: () -> Unit,
+    onOpenSettingsForKey: () -> Unit,
+    onClearAiError: () -> Unit
 ) {
     val context = LocalContext.current
     var activeSubTab by remember { mutableIntStateOf(0) }
@@ -125,6 +136,7 @@ fun PdfImportScreen(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    // Card 1: Upload Bare Act PDF
                     item {
                         Card(
                             shape = RoundedCornerShape(18.dp),
@@ -192,6 +204,173 @@ fun PdfImportScreen(
                                         CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text("Reading ${state.pdfFileName}...", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Card 2: Bare Act PDF / Section Text -> Unlimited AI MCQ Generator
+                    item {
+                        Card(
+                            shape = RoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(1.2.dp, BrassGold.copy(alpha = 0.7f))
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            Icons.Rounded.AutoAwesome,
+                                            contentDescription = null,
+                                            tint = BrassGold,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = if (strings.isBn) "Bare Act AI প্রশ্ন জেনারেটর" else "Bare Act AI MCQ Generator",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = if (strings.isBn)
+                                        "যেকোনো Bare Act-এর ধারা/অধ্যায়ের টেক্সট পেস্ট করুন বা আপলোডকৃত PDF ব্যবহার করে নতুন MCQ তৈরি করে সরাসরি প্রশ্নব্যাংকে সংরক্ষণ করুন।"
+                                    else "Paste any Bare Act section text or use your uploaded PDF to generate unique MCQs and save them straight to the non-repeating bank.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                if (state.pdfRawText.isNotBlank()) {
+                                    OutlinedButton(
+                                        onClick = onUseLoadedPdfText,
+                                        modifier = Modifier
+                                            .height(48.dp)
+                                            .testTag("use_loaded_pdf_text_btn")
+                                    ) {
+                                        Text(
+                                            if (strings.isBn) "লোডকৃত PDF টেক্সট ব্যবহার করুন"
+                                            else "Use Loaded PDF Text (${state.pdfRawText.length} chars)"
+                                        )
+                                    }
+                                }
+                                OutlinedTextField(
+                                    value = state.bareActPasteText,
+                                    onValueChange = onSetPasteText,
+                                    label = {
+                                        Text(
+                                            if (strings.isBn) "ধারা বা Bare Act টেক্সট পেস্ট করুন"
+                                            else "Paste Bare Act Section / Text"
+                                        )
+                                    },
+                                    placeholder = {
+                                        Text(
+                                            if (strings.isBn) "যেমন: Section 154 CrPC — Every information relating to..."
+                                            else "e.g., Section 154 CrPC — Every information relating to..."
+                                        )
+                                    },
+                                    minLines = 4,
+                                    maxLines = 8,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("bare_act_paste_input")
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = if (strings.isBn) "সংখ্যা:" else "Count:",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    listOf(5, 10, 15, 20).forEach { count ->
+                                        FilterChip(
+                                            selected = state.bareActAiCount == count,
+                                            onClick = { onSetAiCount(count) },
+                                            label = { Text("$count") },
+                                            modifier = Modifier.testTag("bare_act_count_$count")
+                                        )
+                                    }
+                                }
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    listOf(
+                                        DifficultyLevel.MIXED to (if (strings.isBn) "মিশ্র" else "Mixed"),
+                                        DifficultyLevel.EASY to (if (strings.isBn) "সহজ" else "Easy"),
+                                        DifficultyLevel.MEDIUM to (if (strings.isBn) "মাঝারি" else "Medium"),
+                                        DifficultyLevel.HARD to (if (strings.isBn) "কঠিন" else "Hard")
+                                    ).forEach { (diff, label) ->
+                                        FilterChip(
+                                            selected = state.bareActAiDifficulty == diff,
+                                            onClick = { onSetAiDifficulty(diff) },
+                                            label = { Text(label) }
+                                        )
+                                    }
+                                }
+
+                                state.aiErrorMessage?.let { err ->
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = WarningAmber.copy(alpha = 0.14f),
+                                        border = BorderStroke(1.dp, WarningAmber),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(10.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Text(err, style = MaterialTheme.typography.bodySmall)
+                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                if (state.aiMissingKeyPrompt) {
+                                                    TextButton(onClick = onOpenSettingsForKey) {
+                                                        Text(if (strings.isBn) "API Key সেট করুন" else "Set API Key")
+                                                    }
+                                                }
+                                                TextButton(onClick = onClearAiError) {
+                                                    Text(if (strings.isBn) "বন্ধ করুন" else "Dismiss")
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Button(
+                                    onClick = onGenerateFromBareAct,
+                                    enabled = !state.aiGenerating,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(50.dp)
+                                        .testTag("generate_from_bare_act_btn")
+                                ) {
+                                    if (state.aiGenerating) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            strokeWidth = 2.dp,
+                                            color = MaterialTheme.colorScheme.onPrimary
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(state.aiLoadingText.ifBlank { "Generating..." }, maxLines = 1)
+                                    } else {
+                                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(20.dp))
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = if (strings.isBn) "এই আইন/ধারা থেকে MCQ তৈরি করুন"
+                                            else "Generate MCQs from This Act/Section",
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1
+                                        )
                                     }
                                 }
                             }

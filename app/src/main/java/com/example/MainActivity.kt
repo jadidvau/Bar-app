@@ -140,6 +140,9 @@ fun BarCouncilApp(viewModel: PrepViewModel) {
                                 strings = strings,
                                 onUpdateConfig = viewModel::updateExamConfig,
                                 onStartExam = { viewModel.tryStartExam() },
+                                onStartOfflineFallback = viewModel::startOfflineFallbackExam,
+                                onOpenSettingsForKey = viewModel::openSettingsForApiKey,
+                                onClearAiError = viewModel::clearAiError,
                                 onDismissShortage = viewModel::dismissShortagePrompt,
                                 onTakeRemaining = viewModel::takeRemainingUnseen,
                                 onResetAndStart = viewModel::resetActsAndStart
@@ -152,7 +155,14 @@ fun BarCouncilApp(viewModel: PrepViewModel) {
                                 onSetTargetAct = viewModel::setPdfTargetAct,
                                 onToggleDraft = viewModel::toggleDraftSelected,
                                 onUpdateDraft = viewModel::updateDraft,
-                                onSaveSelected = viewModel::saveSelectedPdfDrafts
+                                onSaveSelected = viewModel::saveSelectedPdfDrafts,
+                                onSetPasteText = viewModel::setBareActPasteText,
+                                onSetAiCount = viewModel::setBareActAiCount,
+                                onSetAiDifficulty = viewModel::setBareActAiDifficulty,
+                                onUseLoadedPdfText = viewModel::useLoadedPdfTextForAi,
+                                onGenerateFromBareAct = viewModel::generateMcqsFromBareAct,
+                                onOpenSettingsForKey = viewModel::openSettingsForApiKey,
+                                onClearAiError = viewModel::clearAiError
                             )
 
                             AppTab.HISTORY -> HistoryScreen(
@@ -168,6 +178,8 @@ fun BarCouncilApp(viewModel: PrepViewModel) {
                                 strings = strings,
                                 onToggleDarkMode = viewModel::toggleDarkMode,
                                 onSetLanguage = viewModel::setLanguage,
+                                onSaveApiKey = viewModel::saveGeminiApiKey,
+                                onClearApiKey = viewModel::clearGeminiApiKey,
                                 onImportJson = viewModel::importQuestionsFromJsonUri,
                                 onExportJson = viewModel::exportAllQuestionsToUri,
                                 onResetAct = viewModel::resetSeenForAct,

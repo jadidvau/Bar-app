@@ -21,7 +21,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Warning
@@ -30,12 +32,14 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -53,9 +57,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.data.ActsRegistry
 import com.example.data.UiStrings
+import com.example.model.DifficultyLevel
 import com.example.model.ExamConfig
 import com.example.model.ExamMode
 import com.example.ui.theme.BrassGold
+import com.example.ui.theme.CorrectEmerald
 import com.example.ui.theme.LegalNavyDark
 import com.example.ui.theme.WarningAmber
 import com.example.viewmodel.PrepUiState
@@ -67,6 +73,9 @@ fun ExamsConfigScreen(
     strings: UiStrings,
     onUpdateConfig: ((ExamConfig) -> ExamConfig) -> Unit,
     onStartExam: () -> Unit,
+    onStartOfflineFallback: () -> Unit,
+    onOpenSettingsForKey: () -> Unit,
+    onClearAiError: () -> Unit,
     onDismissShortage: () -> Unit,
     onTakeRemaining: () -> Unit,
     onResetAndStart: () -> Unit
@@ -286,6 +295,164 @@ fun ExamsConfigScreen(
                 }
             }
 
+            // Unlimited AI Exam Mode Card
+            item {
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(
+                        width = if (cfg.useUnlimitedAi) 1.5.dp else 1.dp,
+                        color = if (cfg.useUnlimitedAi) BrassGold else MaterialTheme.colorScheme.outlineVariant
+                    )
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = BrassGold,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Column {
+                                    Text(
+                                        text = if (strings.isBn) "নতুন সীমাহীন প্রশ্ন তৈরি (AI)"
+                                        else "Generate Fresh Unlimited Questions",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = if (strings.isBn) "Gemini API দিয়ে পুনরাবৃত্তিমুক্ত নতুন Bare Act MCQ"
+                                        else "On-demand non-repeating Bare Act MCQs via Gemini API",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Switch(
+                                checked = cfg.useUnlimitedAi,
+                                onCheckedChange = { checked ->
+                                    onUpdateConfig {
+                                        it.copy(
+                                            useUnlimitedAi = checked,
+                                            useAllUnseen = if (checked) false else it.useAllUnseen,
+                                            questionCount = if (checked && it.questionCount > 30) 20 else it.questionCount
+                                        )
+                                    }
+                                },
+                                modifier = Modifier.testTag("unlimited_ai_switch")
+                            )
+                        }
+
+                        // API Key status row
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (state.hasGeminiKey) CorrectEmerald.copy(alpha = 0.14f)
+                                else WarningAmber.copy(alpha = 0.14f)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Key,
+                                        contentDescription = null,
+                                        tint = if (state.hasGeminiKey) CorrectEmerald else WarningAmber,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = if (state.hasGeminiKey) {
+                                            if (strings.isBn) "API Key সেট আছে" else "API Key Ready"
+                                        } else {
+                                            if (strings.isBn) "ঐচ্ছিক API Key সেট করুন" else "Optional API Key Not Set"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (state.hasGeminiKey) CorrectEmerald else WarningAmber,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                            if (!state.hasGeminiKey) {
+                                TextButton(
+                                    onClick = onOpenSettingsForKey,
+                                    modifier = Modifier.testTag("exam_setup_add_key_btn")
+                                ) {
+                                    Text(if (strings.isBn) "Key যোগ করুন" else "Set Key")
+                                }
+                            }
+                        }
+
+                        if (cfg.useUnlimitedAi) {
+                            Text(
+                                text = if (strings.isBn) "কঠিন্যতার স্তর (Difficulty)" else "Difficulty Level",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                listOf(
+                                    DifficultyLevel.MIXED to (if (strings.isBn) "মিশ্র" else "Mixed"),
+                                    DifficultyLevel.EASY to (if (strings.isBn) "সহজ" else "Easy"),
+                                    DifficultyLevel.MEDIUM to (if (strings.isBn) "মাঝারি" else "Medium"),
+                                    DifficultyLevel.HARD to (if (strings.isBn) "কঠিন" else "Hard")
+                                ).forEach { (level, label) ->
+                                    FilterChip(
+                                        selected = cfg.aiDifficulty == level,
+                                        onClick = { onUpdateConfig { it.copy(aiDifficulty = level) } },
+                                        label = { Text(label) },
+                                        modifier = Modifier.testTag("ai_diff_${level.name.lowercase()}")
+                                    )
+                                }
+                            }
+                            OutlinedTextField(
+                                value = cfg.aiSectionFocus,
+                                onValueChange = { txt -> onUpdateConfig { it.copy(aiSectionFocus = txt) } },
+                                label = {
+                                    Text(
+                                        if (strings.isBn) "নির্দিষ্ট ধারা / আদেশ / টপিক (ঐচ্ছিক)"
+                                        else "Section / Order / Topic focus (optional)"
+                                    )
+                                },
+                                placeholder = {
+                                    Text(if (strings.isBn) "যেমন: Order VII, s.154, Art. 113" else "e.g., Order VII, s.154, Art. 113")
+                                },
+                                singleLine = true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("ai_section_focus_input")
+                            )
+                            Text(
+                                text = if (strings.isBn)
+                                    "উৎপাদিত প্রতিটি প্রশ্ন স্বয়ংক্রিয়ভাবে যাচাই ও অফলাইন প্রশ্নব্যাংকে সংরক্ষিত হয় (একবারে সর্বোচ্চ ৩০টি)।"
+                                else "New MCQs are deduplicated against existing questions and auto-saved into your offline bank (max 30 per batch).",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+
             // Question Count & Timer & Negative Marking
             item {
                 Card(
@@ -298,14 +465,19 @@ fun ExamsConfigScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text(
-                            text = "${strings.questionCountLabel} ($activeUnseenPoolCount ${if (strings.isBn) "টি বাকি" else "unseen available"})",
+                            text = if (cfg.useUnlimitedAi) {
+                                "${strings.questionCountLabel} (AI: 1–30)"
+                            } else {
+                                "${strings.questionCountLabel} ($activeUnseenPoolCount ${if (strings.isBn) "টি বাকি" else "unseen available"})"
+                            },
                             style = MaterialTheme.typography.titleSmall
                         )
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            listOf(10, 20, 30, 50).forEach { count ->
+                            val options = if (cfg.useUnlimitedAi) listOf(5, 10, 20, 30) else listOf(10, 20, 30, 50)
+                            options.forEach { count ->
                                 FilterChip(
                                     selected = !cfg.useAllUnseen && cfg.questionCount == count,
                                     onClick = {
@@ -316,12 +488,14 @@ fun ExamsConfigScreen(
                                     modifier = Modifier.testTag("count_chip_$count")
                                 )
                             }
-                            FilterChip(
-                                selected = cfg.useAllUnseen,
-                                onClick = { onUpdateConfig { it.copy(useAllUnseen = true) } },
-                                label = { Text(strings.allUnseen) },
-                                modifier = Modifier.testTag("count_chip_all")
-                            )
+                            if (!cfg.useUnlimitedAi) {
+                                FilterChip(
+                                    selected = cfg.useAllUnseen,
+                                    onClick = { onUpdateConfig { it.copy(useAllUnseen = true) } },
+                                    label = { Text(strings.allUnseen) },
+                                    modifier = Modifier.testTag("count_chip_all")
+                                )
+                            }
                         }
                         if (!cfg.useAllUnseen) {
                             OutlinedTextField(
@@ -329,7 +503,9 @@ fun ExamsConfigScreen(
                                 onValueChange = { txt ->
                                     customCountText = txt.filter { it.isDigit() }.take(3)
                                     customCountText.toIntOrNull()?.takeIf { it > 0 }?.let { n ->
-                                        onUpdateConfig { it.copy(questionCount = n) }
+                                        onUpdateConfig {
+                                            it.copy(questionCount = if (cfg.useUnlimitedAi) n.coerceAtMost(30) else n)
+                                        }
                                     }
                                 },
                                 label = { Text("${strings.custom} ${strings.questionCountLabel}") },
@@ -423,10 +599,105 @@ fun ExamsConfigScreen(
                 }
             }
 
+            // Live AI Generating Indicator
+            if (state.aiGenerating) {
+                item {
+                    Card(
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                        border = BorderStroke(1.dp, BrassGold)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(24.dp),
+                                strokeWidth = 2.5.dp,
+                                color = BrassGold
+                            )
+                            Text(
+                                text = state.aiLoadingText.ifBlank {
+                                    if (strings.isBn) "নতুন প্রশ্ন তৈরি হচ্ছে..." else "Generating fresh questions..."
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Friendly AI Error / Offline Fallback Banner
+            state.aiErrorMessage?.let { err ->
+                item {
+                    Card(
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = WarningAmber.copy(alpha = 0.14f)),
+                        border = BorderStroke(1.dp, WarningAmber)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.Top) {
+                                Icon(Icons.Rounded.Warning, contentDescription = null, tint = WarningAmber)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = err,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (state.aiMissingKeyPrompt) {
+                                    Button(
+                                        onClick = onOpenSettingsForKey,
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = BrassGold,
+                                            contentColor = LegalNavyDark
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(48.dp)
+                                            .testTag("ai_error_set_key_btn")
+                                    ) {
+                                        Text(if (strings.isBn) "Key যোগ করুন" else "Add API Key", maxLines = 1)
+                                    }
+                                }
+                                OutlinedButton(
+                                    onClick = onStartOfflineFallback,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("ai_error_offline_fallback_btn")
+                                ) {
+                                    Text(if (strings.isBn) "অফলাইন পরীক্ষা" else "Use Offline Bank", maxLines = 1)
+                                }
+                            }
+                            TextButton(
+                                onClick = onClearAiError,
+                                modifier = Modifier.align(Alignment.End)
+                            ) {
+                                Text(if (strings.isBn) "বন্ধ করুন" else "Dismiss")
+                            }
+                        }
+                    }
+                }
+            }
+
             // Start Exam CTA
             item {
                 Button(
                     onClick = onStartExam,
+                    enabled = !state.aiGenerating,
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = BrassGold,
@@ -438,13 +709,15 @@ fun ExamsConfigScreen(
                         .testTag("begin_exam_button")
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.PlayArrow,
+                        imageVector = if (cfg.useUnlimitedAi) Icons.Rounded.AutoAwesome else Icons.Rounded.PlayArrow,
                         contentDescription = null,
                         modifier = Modifier.size(22.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = strings.startExamNow,
+                        text = if (cfg.useUnlimitedAi) {
+                            if (strings.isBn) "AI দিয়ে পরীক্ষা শুরু করুন" else "Generate & Start Exam"
+                        } else strings.startExamNow,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
@@ -469,8 +742,8 @@ fun ExamsConfigScreen(
             text = {
                 Text(
                     if (prompt.available == 0) {
-                        if (strings.isBn) "নির্বাচিত আইন/অধ্যায়ের সব প্রশ্ন ইতিমধ্যেই সমাধান করা হয়েছে। পুনরায় শুরু করতে এই আইনের হিস্ট্রি রিসেট করুন।"
-                        else "All questions in the selected Act(s)/topic(s) have already been attempted. Reset seen history for these Act(s) to take a fresh exam."
+                        if (strings.isBn) "নির্বাচিত আইন/অধ্যায়ের সব প্রশ্ন ইতিমধ্যেই সমাধান করা হয়েছে। পুনরায় শুরু করতে হিস্ট্রি রিসেট করুন অথবা AI মোড চালু করুন।"
+                        else "All offline questions in the selected Act(s)/topic(s) have been attempted. Reset seen history or turn on Unlimited AI Mode for fresh questions."
                     } else {
                         if (strings.isBn) "আপনি ${prompt.requested}টি প্রশ্ন চেয়েছেন, কিন্তু মাত্র ${prompt.available}টি নতুন প্রশ্ন বাকি আছে। আপনি কি বাকি প্রশ্নগুলো নিয়েই পরীক্ষা দেবেন নাকি হিস্ট্রি রিসেট করবেন?"
                         else "You requested ${prompt.requested} unseen MCQs, but only ${prompt.available} unseen remain. Take the remaining ${prompt.available} now, or reset history for the selected Act(s)?"

@@ -34,6 +34,17 @@ class AppStorage(private val context: Context) {
         prefs.edit().putStringSet("seen_questions", ids.toSet()).apply()
     }
 
+    fun loadSeenFingerprints(): Set<String> {
+        return prefs.getStringSet("seen_fingerprints", emptySet())?.toSet() ?: emptySet()
+    }
+
+    fun saveSeenFingerprints(fps: Set<String>) {
+        prefs.edit().putStringSet("seen_fingerprints", fps.toSet()).apply()
+    }
+
+    fun loadGeminiApiKey(): String = prefs.getString("gemini_api_key", "") ?: ""
+    fun saveGeminiApiKey(key: String) = prefs.edit().putString("gemini_api_key", key.trim()).apply()
+
     fun loadLastPdfText(): String = runCatching {
         if (lastPdfTextFile.exists()) lastPdfTextFile.readText(Charsets.UTF_8) else ""
     }.getOrDefault("")

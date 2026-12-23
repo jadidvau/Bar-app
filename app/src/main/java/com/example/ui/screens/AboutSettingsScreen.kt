@@ -25,9 +25,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Upload
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -36,8 +39,10 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -55,6 +60,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.ActsRegistry
@@ -62,7 +69,9 @@ import com.example.data.UiStrings
 import com.example.model.AppLanguage
 import com.example.ui.components.DeveloperFooter
 import com.example.ui.theme.BrassGold
+import com.example.ui.theme.CorrectEmerald
 import com.example.ui.theme.LegalNavy
+import com.example.ui.theme.LegalNavyDark
 import com.example.ui.theme.WrongCrimson
 import com.example.viewmodel.PrepUiState
 
@@ -73,6 +82,8 @@ fun AboutSettingsScreen(
     strings: UiStrings,
     onToggleDarkMode: () -> Unit,
     onSetLanguage: (AppLanguage) -> Unit,
+    onSaveApiKey: (String) -> Unit,
+    onClearApiKey: () -> Unit,
     onImportJson: (Uri) -> Unit,
     onExportJson: (Uri) -> Unit,
     onResetAct: (String) -> Unit,
@@ -80,6 +91,8 @@ fun AboutSettingsScreen(
 ) {
     var pendingResetActId by remember { mutableStateOf<String?>(null) }
     var confirmResetAll by remember { mutableStateOf(false) }
+    var apiKeyDraft by remember(state.geminiApiKey) { mutableStateOf(state.geminiApiKey) }
+    var showApiKey by remember { mutableStateOf(false) }
 
     val jsonImporter = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -244,6 +257,115 @@ fun AboutSettingsScreen(
                                 label = { Text("বাংলা") },
                                 modifier = Modifier.testTag("settings_lang_bn")
                             )
+                        }
+                    }
+                }
+            }
+
+            // Optional Gemini API Key Card (Unlimited AI Mode)
+            item {
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, BrassGold.copy(alpha = 0.55f))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Rounded.Key, contentDescription = null, tint = BrassGold)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = if (strings.isBn) "Gemini API Key (ঐচ্ছিক)" else "Gemini API Key (Optional)",
+                                    style = MaterialTheme.typography.titleSmall
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (state.hasGeminiKey) CorrectEmerald.copy(alpha = 0.14f)
+                                else MaterialTheme.colorScheme.surfaceVariant
+                            ) {
+                                Text(
+                                    text = if (state.hasGeminiKey) {
+                                        if (strings.isBn) "সক্রিয়" else "Configured"
+                                    } else {
+                                        if (strings.isBn) "সেট নেই" else "Not Set"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (state.hasGeminiKey) CorrectEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = if (strings.isBn)
+                                "সীমাহীন নতুন AI প্রশ্ন ও Bare Act PDF থেকে MCQ তৈরির জন্য আপনার নিজস্ব Gemini API Key দিন। এটি কেবল আপনার ডিভাইসেই সংরক্ষিত থাকে। অফলাইনে ${state.allQuestions.size}টি প্রশ্ন কোনো Key ছাড়াই কাজ করে।"
+                            else "Add your own Gemini API key to unlock unlimited on-demand MCQs and Bare Act PDF/text generation. Stored privately on this device only. All ${state.allQuestions.size} MCQs work offline without a key.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        OutlinedTextField(
+                            value = apiKeyDraft,
+                            onValueChange = { apiKeyDraft = it },
+                            label = { Text("Gemini API Key") },
+                            placeholder = { Text("AIza...") },
+                            singleLine = true,
+                            visualTransformation = if (showApiKey) VisualTransformation.None else PasswordVisualTransformation(),
+                            trailingIcon = {
+                                IconButton(
+                                    onClick = { showApiKey = !showApiKey },
+                                    modifier = Modifier.testTag("toggle_api_key_visibility_btn")
+                                ) {
+                                    Icon(
+                                        imageVector = if (showApiKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                        contentDescription = if (showApiKey) "Hide API Key" else "Show API Key"
+                                    )
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("gemini_api_key_input")
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Button(
+                                onClick = { onSaveApiKey(apiKeyDraft) },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = BrassGold,
+                                    contentColor = LegalNavyDark
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("save_api_key_button")
+                            ) {
+                                Text(
+                                    if (strings.isBn) "Key সংরক্ষণ করুন" else "Save Key",
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            if (state.hasGeminiKey || apiKeyDraft.isNotBlank()) {
+                                OutlinedButton(
+                                    onClick = {
+                                        apiKeyDraft = ""
+                                        onClearApiKey()
+                                    },
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .testTag("clear_api_key_button")
+                                ) {
+                                    Text(if (strings.isBn) "মুছুন" else "Clear")
+                                }
+                            }
                         }
                     }
                 }
