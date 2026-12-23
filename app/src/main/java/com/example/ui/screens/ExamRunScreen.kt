@@ -64,7 +64,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.data.ActsRegistry
+import com.example.data.BcsRegistry
 import com.example.data.UiStrings
 import com.example.model.ActiveExamSession
 import com.example.ui.components.formatDuration
@@ -96,7 +96,7 @@ fun ExamRunScreen(
     }
 
     val current = session.questions.getOrNull(session.currentIndex) ?: return
-    val act = ActsRegistry.findById(current.question.actId)
+    val act = BcsRegistry.findUnitAnywhere(current.question.actId)
     val isNoTimer = session.config.noTimer
     val remSec = session.remainingSeconds
     val timerBg by animateColorAsState(

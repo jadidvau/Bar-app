@@ -18,14 +18,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -54,41 +58,60 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.data.ActsRegistry
+import com.example.data.BcsRegistry
 import com.example.data.UiStrings
 import com.example.model.DifficultyLevel
 import com.example.model.ExamConfig
 import com.example.model.ExamMode
+import com.example.model.ExamTrack
 import com.example.ui.theme.BrassGold
 import com.example.ui.theme.CorrectEmerald
 import com.example.ui.theme.LegalNavyDark
 import com.example.ui.theme.WarningAmber
 import com.example.viewmodel.PrepUiState
+import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ExamsConfigScreen(
     state: PrepUiState,
     strings: UiStrings,
+    onSelectTrack: (ExamTrack) -> Unit,
     onUpdateConfig: ((ExamConfig) -> ExamConfig) -> Unit,
     onStartExam: () -> Unit,
+    onStartBcsOfficialMock: () -> Unit,
     onStartOfflineFallback: () -> Unit,
+    onAutoAddQuestions: () -> Unit,
+    onSetAutoAddCount: (Int) -> Unit,
     onOpenSettingsForKey: () -> Unit,
     onClearAiError: () -> Unit,
     onDismissShortage: () -> Unit,
     onTakeRemaining: () -> Unit,
     onResetAndStart: () -> Unit
 ) {
+    val track = state.activeTrack
+    val isBcs = track == ExamTrack.BCS_PRELIM
+    val units = BcsRegistry.unitsForTrack(track)
     val cfg = state.examConfig
+    val penaltyText = String.format(Locale.US, "-%.2f", track.defaultNegativePenalty)
+
     var customCountText by remember(cfg.questionCount) { mutableStateOf(cfg.questionCount.toString()) }
     var customTimerText by remember(cfg.timerMinutes) { mutableStateOf(cfg.timerMinutes.toString()) }
 
-    val activeUnseenPoolCount = remember(state.allQuestions, state.seenQuestionIds, cfg.selectedActIds, cfg.selectedTopics, cfg.mode) {
-        state.allQuestions.count { q ->
+    val activeQuestionsPool = state.questionsForTrack(track)
+    val activeSeenPool = state.seenIdsForTrack(track)
+    val bcsBatches = remember(state.bcsQuestions) { state.availableBcsBatches() }
+
+    val activeUnseenPoolCount = remember(
+        activeQuestionsPool, activeSeenPool, cfg.selectedActIds, cfg.selectedTopics, cfg.selectedBcsBatches, cfg.mode, isBcs
+    ) {
+        activeQuestionsPool.count { q ->
             q.actId in cfg.selectedActIds &&
-                q.id !in state.seenQuestionIds &&
-                (cfg.mode != ExamMode.TOPIC_WISE || cfg.selectedTopics.isEmpty() || q.topicEn in cfg.selectedTopics)
+                q.id !in activeSeenPool &&
+                (cfg.mode != ExamMode.TOPIC_WISE || cfg.selectedTopics.isEmpty() || q.topicEn in cfg.selectedTopics) &&
+                (!isBcs || cfg.selectedBcsBatches.isEmpty() || q.bcsBatch in cfg.selectedBcsBatches)
         }
     }
 
@@ -100,6 +123,75 @@ fun ExamsConfigScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            // Track Selector + Official BCS 200M/120m Preset
+            item {
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilterChip(
+                                selected = !isBcs,
+                                onClick = { onSelectTrack(ExamTrack.BAR_COUNCIL) },
+                                leadingIcon = { Icon(Icons.Rounded.Gavel, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                label = { Text("${strings.trackBarCouncil} (-0.25)", maxLines = 1) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("exams_track_bar_chip"),
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                                    selectedLeadingIconColor = BrassGold
+                                )
+                            )
+                            FilterChip(
+                                selected = isBcs,
+                                onClick = { onSelectTrack(ExamTrack.BCS_PRELIM) },
+                                leadingIcon = { Icon(Icons.Rounded.School, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                label = { Text("${strings.trackBcsPrelim} (-0.50)", maxLines = 1) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("exams_track_bcs_chip"),
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                                    selectedLeadingIconColor = BrassGold
+                                )
+                            )
+                        }
+                        if (isBcs) {
+                            OutlinedButton(
+                                onClick = onStartBcsOfficialMock,
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, BrassGold),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("bcs_official_200m_preset_btn")
+                            ) {
+                                Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = BrassGold, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (strings.isBn) "অফিশিয়াল ২০০ নম্বর / ১২০ মি. মক (-০.৫০)"
+                                    else "Official 200-Mark / 120-Min Mock (-0.50)",
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             // Mode Selector
             item {
                 Card(
@@ -120,8 +212,8 @@ fun ExamsConfigScreen(
                         ) {
                             listOf(
                                 ExamMode.TOPIC_WISE to strings.modeTopicWise,
-                                ExamMode.FULL_ACT to strings.modeFullAct,
-                                ExamMode.MULTI_ACT to strings.modeMultiAct
+                                ExamMode.FULL_ACT to (if (isBcs) (if (strings.isBn) "একক বিষয়" else "Subject") else strings.modeFullAct),
+                                ExamMode.MULTI_ACT to (if (isBcs) (if (strings.isBn) "পূর্ণাঙ্গ মক" else "Full Mock") else strings.modeMultiAct)
                             ).forEach { (mode, label) ->
                                 val selected = cfg.mode == mode
                                 FilterChip(
@@ -132,19 +224,22 @@ fun ExamsConfigScreen(
                                                 ExamMode.MULTI_ACT -> it.copy(
                                                     mode = mode,
                                                     selectedActIds = if (it.selectedActIds.size < 2)
-                                                        ActsRegistry.allActs.map { a -> a.id }.toSet()
+                                                        units.map { u -> u.id }.toSet()
                                                     else it.selectedActIds,
                                                     selectedTopics = emptySet()
                                                 )
                                                 else -> it.copy(
                                                     mode = mode,
-                                                    selectedActIds = setOf(it.selectedActIds.firstOrNull() ?: "cpc_1908"),
+                                                    selectedActIds = setOf(
+                                                        it.selectedActIds.firstOrNull { id -> units.any { u -> u.id == id } }
+                                                            ?: units.first().id
+                                                    ),
                                                     selectedTopics = emptySet()
                                                 )
                                             }
                                         }
                                     },
-                                    label = { Text(label, maxLines = 1) },
+                                    label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("mode_chip_${mode.name.lowercase()}"),
@@ -159,7 +254,52 @@ fun ExamsConfigScreen(
                 }
             }
 
-            // Act Selection Card
+            // BCS Batch Filter (10th–50th BCS)
+            if (isBcs && bcsBatches.isNotEmpty()) {
+                item {
+                    Card(
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = if (strings.isBn) "বিসিএস ব্যাচ ফিল্টার (১০ম–৫০তম)" else "BCS Batch Filter (10th–50th)",
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                item {
+                                    FilterChip(
+                                        selected = cfg.selectedBcsBatches.isEmpty(),
+                                        onClick = { onUpdateConfig { it.copy(selectedBcsBatches = emptySet()) } },
+                                        label = { Text(if (strings.isBn) "সব ব্যাচ" else "All Batches") },
+                                        modifier = Modifier.testTag("bcs_batch_all")
+                                    )
+                                }
+                                items(bcsBatches, key = { it }) { batch ->
+                                    val selected = batch in cfg.selectedBcsBatches
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = {
+                                            onUpdateConfig {
+                                                val next = if (selected) it.selectedBcsBatches - batch
+                                                else it.selectedBcsBatches + batch
+                                                it.copy(selectedBcsBatches = next)
+                                            }
+                                        },
+                                        label = { Text(batch) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Act / Subject Selection Card
             item {
                 Card(
                     shape = RoundedCornerShape(18.dp),
@@ -173,7 +313,12 @@ fun ExamsConfigScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = if (cfg.mode == ExamMode.MULTI_ACT) strings.selectActs else strings.selectAct,
+                                text = if (isBcs) {
+                                    if (cfg.mode == ExamMode.MULTI_ACT) (if (strings.isBn) "বিষয় নির্বাচন করুন" else "Select Subjects")
+                                    else (if (strings.isBn) "একটি বিষয় নির্বাচন করুন" else "Select a Subject")
+                                } else {
+                                    if (cfg.mode == ExamMode.MULTI_ACT) strings.selectActs else strings.selectAct
+                                },
                                 style = MaterialTheme.typography.titleSmall
                             )
                             if (cfg.mode == ExamMode.MULTI_ACT) {
@@ -181,12 +326,12 @@ fun ExamsConfigScreen(
                                     TextButton(
                                         onClick = {
                                             onUpdateConfig {
-                                                it.copy(selectedActIds = ActsRegistry.allActs.map { a -> a.id }.toSet())
+                                                it.copy(selectedActIds = units.map { u -> u.id }.toSet())
                                             }
                                         },
                                         modifier = Modifier.testTag("select_all_acts_btn")
                                     ) {
-                                        Text(strings.selectAll7)
+                                        Text(if (isBcs) (if (strings.isBn) "সব ১০টি" else "All 10") else strings.selectAll7)
                                     }
                                     TextButton(
                                         onClick = { onUpdateConfig { it.copy(selectedActIds = emptySet()) } },
@@ -197,10 +342,10 @@ fun ExamsConfigScreen(
                                 }
                             }
                         }
-                        ActsRegistry.allActs.forEach { act ->
-                            val selected = act.id in cfg.selectedActIds
-                            val unseen = state.unseenCountForAct(act.id)
-                            val total = state.totalCountForAct(act.id)
+                        units.forEach { unit ->
+                            val selected = unit.id in cfg.selectedActIds
+                            val unseen = state.unseenCountForUnit(unit.id, track)
+                            val total = state.totalCountForUnit(unit.id, track)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -208,15 +353,15 @@ fun ExamsConfigScreen(
                                     .clickable {
                                         onUpdateConfig {
                                             if (cfg.mode == ExamMode.MULTI_ACT) {
-                                                val next = if (selected) it.selectedActIds - act.id else it.selectedActIds + act.id
+                                                val next = if (selected) it.selectedActIds - unit.id else it.selectedActIds + unit.id
                                                 it.copy(selectedActIds = next)
                                             } else {
-                                                it.copy(selectedActIds = setOf(act.id), selectedTopics = emptySet())
+                                                it.copy(selectedActIds = setOf(unit.id), selectedTopics = emptySet())
                                             }
                                         }
                                     }
                                     .padding(horizontal = 8.dp, vertical = 10.dp)
-                                    .testTag("select_act_${act.id}"),
+                                    .testTag("select_act_${unit.id}"),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
@@ -228,7 +373,7 @@ fun ExamsConfigScreen(
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = if (strings.isBn) act.nameBn else act.nameEn,
+                                        text = if (strings.isBn) unit.nameBn else unit.nameEn,
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                                         color = MaterialTheme.colorScheme.onSurface
@@ -247,8 +392,8 @@ fun ExamsConfigScreen(
 
             // Topics Selection (Topic-wise mode)
             if (cfg.mode == ExamMode.TOPIC_WISE && cfg.selectedActIds.isNotEmpty()) {
-                val actId = cfg.selectedActIds.first()
-                val topics = state.topicsForAct(actId)
+                val unitId = cfg.selectedActIds.first()
+                val topics = state.topicsForUnit(unitId, track)
                 item {
                     Card(
                         shape = RoundedCornerShape(18.dp),
@@ -256,10 +401,7 @@ fun ExamsConfigScreen(
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                     ) {
                         Column(modifier = Modifier.padding(14.dp)) {
-                            Text(
-                                text = strings.selectTopics,
-                                style = MaterialTheme.typography.titleSmall
-                            )
+                            Text(text = strings.selectTopics, style = MaterialTheme.typography.titleSmall)
                             Spacer(modifier = Modifier.height(8.dp))
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -273,8 +415,8 @@ fun ExamsConfigScreen(
                                 )
                                 topics.forEach { (topicEn, topicBn) ->
                                     val selected = topicEn in cfg.selectedTopics
-                                    val unseen = state.unseenCountForTopic(actId, topicEn)
-                                    val total = state.totalCountForTopic(actId, topicEn)
+                                    val unseen = state.unseenCountForTopic(unitId, topicEn, track)
+                                    val total = state.totalCountForTopic(unitId, topicEn, track)
                                     FilterChip(
                                         selected = selected,
                                         onClick = {
@@ -295,7 +437,7 @@ fun ExamsConfigScreen(
                 }
             }
 
-            // Unlimited AI Exam Mode Card
+            // Unlimited AI Exam Mode + Quick Auto-Add Card
             item {
                 Card(
                     shape = RoundedCornerShape(18.dp),
@@ -318,12 +460,7 @@ fun ExamsConfigScreen(
                                 modifier = Modifier.weight(1f),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.AutoAwesome,
-                                    contentDescription = null,
-                                    tint = BrassGold,
-                                    modifier = Modifier.size(22.dp)
-                                )
+                                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = BrassGold, modifier = Modifier.size(22.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Column {
                                     Text(
@@ -333,8 +470,8 @@ fun ExamsConfigScreen(
                                         fontWeight = FontWeight.SemiBold
                                     )
                                     Text(
-                                        text = if (strings.isBn) "Gemini API দিয়ে পুনরাবৃত্তিমুক্ত নতুন Bare Act MCQ"
-                                        else "On-demand non-repeating Bare Act MCQs via Gemini API",
+                                        text = if (strings.isBn) "Gemini API দিয়ে পুনরাবৃত্তিমুক্ত নতুন প্রশ্ন"
+                                        else "On-demand non-repeating MCQs via Gemini API",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -356,56 +493,55 @@ fun ExamsConfigScreen(
                             )
                         }
 
-                        // API Key status row
+                        // Quick Auto-Find & Add Button right inside Exams tab
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = if (state.hasGeminiKey) CorrectEmerald.copy(alpha = 0.14f)
-                                else WarningAmber.copy(alpha = 0.14f)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Key,
-                                        contentDescription = null,
-                                        tint = if (state.hasGeminiKey) CorrectEmerald else WarningAmber,
-                                        modifier = Modifier.size(14.dp)
-                                    )
+                            listOf(10, 20, 50).forEach { n ->
+                                FilterChip(
+                                    selected = state.autoAddCount == n,
+                                    onClick = { onSetAutoAddCount(n) },
+                                    label = { Text("$n") }
+                                )
+                            }
+                            Spacer(modifier = Modifier.weight(1f))
+                            if (!state.hasGeminiKey) {
+                                TextButton(onClick = onOpenSettingsForKey) {
+                                    Icon(Icons.Rounded.Key, contentDescription = null, modifier = Modifier.size(14.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text(
-                                        text = if (state.hasGeminiKey) {
-                                            if (strings.isBn) "API Key সেট আছে" else "API Key Ready"
-                                        } else {
-                                            if (strings.isBn) "ঐচ্ছিক API Key সেট করুন" else "Optional API Key Not Set"
-                                        },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (state.hasGeminiKey) CorrectEmerald else WarningAmber,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
+                                    Text(if (strings.isBn) "Key দিন" else "Set Key")
                                 }
                             }
-                            if (!state.hasGeminiKey) {
-                                TextButton(
-                                    onClick = onOpenSettingsForKey,
-                                    modifier = Modifier.testTag("exam_setup_add_key_btn")
-                                ) {
-                                    Text(if (strings.isBn) "Key যোগ করুন" else "Set Key")
-                                }
+                        }
+                        OutlinedButton(
+                            onClick = onAutoAddQuestions,
+                            enabled = !state.autoAddGenerating,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, BrassGold),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("exams_auto_add_btn")
+                        ) {
+                            if (state.autoAddGenerating) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = BrassGold)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(state.autoAddStatusText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            } else {
+                                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = BrassGold, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (strings.isBn) "অটো-ফাইন্ড ও ${state.autoAddCount}টি নতুন প্রশ্ন যুক্ত"
+                                    else "Auto-Find & Add ${state.autoAddCount} New Questions",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
 
                         if (cfg.useUnlimitedAi) {
-                            Text(
-                                text = if (strings.isBn) "কঠিন্যতার স্তর (Difficulty)" else "Difficulty Level",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -429,24 +565,18 @@ fun ExamsConfigScreen(
                                 onValueChange = { txt -> onUpdateConfig { it.copy(aiSectionFocus = txt) } },
                                 label = {
                                     Text(
-                                        if (strings.isBn) "নির্দিষ্ট ধারা / আদেশ / টপিক (ঐচ্ছিক)"
-                                        else "Section / Order / Topic focus (optional)"
+                                        if (isBcs) {
+                                            if (strings.isBn) "নির্দিষ্ট টপিক (ঐচ্ছিক)" else "Topic focus (optional)"
+                                        } else {
+                                            if (strings.isBn) "নির্দিষ্ট ধারা / আদেশ / টপিক (ঐচ্ছিক)"
+                                            else "Section / Order / Topic focus (optional)"
+                                        }
                                     )
-                                },
-                                placeholder = {
-                                    Text(if (strings.isBn) "যেমন: Order VII, s.154, Art. 113" else "e.g., Order VII, s.154, Art. 113")
                                 },
                                 singleLine = true,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("ai_section_focus_input")
-                            )
-                            Text(
-                                text = if (strings.isBn)
-                                    "উৎপাদিত প্রতিটি প্রশ্ন স্বয়ংক্রিয়ভাবে যাচাই ও অফলাইন প্রশ্নব্যাংকে সংরক্ষিত হয় (একবারে সর্বোচ্চ ৩০টি)।"
-                                else "New MCQs are deduplicated against existing questions and auto-saved into your offline bank (max 30 per batch).",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -476,7 +606,11 @@ fun ExamsConfigScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            val options = if (cfg.useUnlimitedAi) listOf(5, 10, 20, 30) else listOf(10, 20, 30, 50)
+                            val options = when {
+                                cfg.useUnlimitedAi -> listOf(5, 10, 20, 30)
+                                isBcs -> listOf(20, 50, 100, 200)
+                                else -> listOf(10, 20, 30, 50)
+                            }
                             options.forEach { count ->
                                 FilterChip(
                                     selected = !cfg.useAllUnseen && cfg.questionCount == count,
@@ -517,7 +651,6 @@ fun ExamsConfigScreen(
                             )
                         }
 
-                        // Timer Section
                         Text(text = strings.timerLabel, style = MaterialTheme.typography.titleSmall)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -540,7 +673,8 @@ fun ExamsConfigScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                listOf(5, 15, 30, 60).forEach { mins ->
+                                val presets = if (isBcs) listOf(15, 30, 60, 120) else listOf(5, 15, 30, 60)
+                                presets.forEach { mins ->
                                     FilterChip(
                                         selected = cfg.timerMinutes == mins,
                                         onClick = {
@@ -569,7 +703,7 @@ fun ExamsConfigScreen(
                             )
                         }
 
-                        // Negative Marking Toggle
+                        // Dynamic Negative Marking Toggle (-0.25 Bar Council / -0.50 BCS)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -577,12 +711,15 @@ fun ExamsConfigScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = strings.negativeMarkingLabel,
+                                    text = if (strings.isBn) "নেগেটিভ মার্কিং ($penaltyText)"
+                                    else "Negative Marking ($penaltyText)",
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 Text(
-                                    text = strings.negativeMarkingDesc,
+                                    text = if (strings.isBn)
+                                        "প্রতিটি ভুল উত্তরের জন্য ${String.format(Locale.US, "%.2f", track.defaultNegativePenalty)} নম্বর কাটা যাবে"
+                                    else "Deduct ${String.format(Locale.US, "%.2f", track.defaultNegativePenalty)} marks for every incorrect answer",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -590,7 +727,12 @@ fun ExamsConfigScreen(
                             Switch(
                                 checked = cfg.negativeMarking,
                                 onCheckedChange = { checked ->
-                                    onUpdateConfig { it.copy(negativeMarking = checked) }
+                                    onUpdateConfig {
+                                        it.copy(
+                                            negativeMarking = checked,
+                                            negativePenalty = track.defaultNegativePenalty
+                                        )
+                                    }
                                 },
                                 modifier = Modifier.testTag("negative_marking_switch")
                             )
@@ -599,7 +741,6 @@ fun ExamsConfigScreen(
                 }
             }
 
-            // Live AI Generating Indicator
             if (state.aiGenerating) {
                 item {
                     Card(
@@ -614,15 +755,9 @@ fun ExamsConfigScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(24.dp),
-                                strokeWidth = 2.5.dp,
-                                color = BrassGold
-                            )
+                            CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.5.dp, color = BrassGold)
                             Text(
-                                text = state.aiLoadingText.ifBlank {
-                                    if (strings.isBn) "নতুন প্রশ্ন তৈরি হচ্ছে..." else "Generating fresh questions..."
-                                },
+                                text = state.aiLoadingText,
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
@@ -632,8 +767,7 @@ fun ExamsConfigScreen(
                 }
             }
 
-            // Friendly AI Error / Offline Fallback Banner
-            state.aiErrorMessage?.let { err ->
+            (state.aiErrorMessage ?: state.autoAddError)?.let { err ->
                 item {
                     Card(
                         shape = RoundedCornerShape(16.dp),
@@ -647,23 +781,16 @@ fun ExamsConfigScreen(
                             Row(verticalAlignment = Alignment.Top) {
                                 Icon(Icons.Rounded.Warning, contentDescription = null, tint = WarningAmber)
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = err,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
+                                Text(text = err, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
                             }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                if (state.aiMissingKeyPrompt) {
+                                if (state.aiMissingKeyPrompt || state.autoAddMissingKey) {
                                     Button(
                                         onClick = onOpenSettingsForKey,
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = BrassGold,
-                                            contentColor = LegalNavyDark
-                                        ),
+                                        colors = ButtonDefaults.buttonColors(containerColor = BrassGold, contentColor = LegalNavyDark),
                                         modifier = Modifier
                                             .weight(1f)
                                             .height(48.dp)
@@ -682,10 +809,7 @@ fun ExamsConfigScreen(
                                     Text(if (strings.isBn) "অফলাইন পরীক্ষা" else "Use Offline Bank", maxLines = 1)
                                 }
                             }
-                            TextButton(
-                                onClick = onClearAiError,
-                                modifier = Modifier.align(Alignment.End)
-                            ) {
+                            TextButton(onClick = onClearAiError, modifier = Modifier.align(Alignment.End)) {
                                 Text(if (strings.isBn) "বন্ধ করুন" else "Dismiss")
                             }
                         }
@@ -693,16 +817,12 @@ fun ExamsConfigScreen(
                 }
             }
 
-            // Start Exam CTA
             item {
                 Button(
                     onClick = onStartExam,
-                    enabled = !state.aiGenerating,
+                    enabled = !state.aiGenerating && !state.autoAddGenerating,
                     shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = BrassGold,
-                        contentColor = LegalNavyDark
-                    ),
+                    colors = ButtonDefaults.buttonColors(containerColor = BrassGold, contentColor = LegalNavyDark),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(54.dp)
@@ -727,31 +847,41 @@ fun ExamsConfigScreen(
         }
     }
 
-    // Shortage Alert Dialog (Non-Repeating Engine Guard)
+    // Shortage Alert Dialog with Auto-Find & Add shortcut when pool drops low
     state.shortagePrompt?.let { prompt ->
         AlertDialog(
             onDismissRequest = onDismissShortage,
-            icon = {
-                Icon(
-                    imageVector = Icons.Rounded.Warning,
-                    contentDescription = null,
-                    tint = WarningAmber
-                )
-            },
+            icon = { Icon(Icons.Rounded.Warning, contentDescription = null, tint = WarningAmber) },
             title = { Text(strings.shortageTitle) },
             text = {
                 Text(
                     if (prompt.available == 0) {
-                        if (strings.isBn) "নির্বাচিত আইন/অধ্যায়ের সব প্রশ্ন ইতিমধ্যেই সমাধান করা হয়েছে। পুনরায় শুরু করতে হিস্ট্রি রিসেট করুন অথবা AI মোড চালু করুন।"
-                        else "All offline questions in the selected Act(s)/topic(s) have been attempted. Reset seen history or turn on Unlimited AI Mode for fresh questions."
+                        if (strings.isBn) "নির্বাচিত অংশের সব প্রশ্ন ইতিমধ্যেই সমাধান করা হয়েছে। রিসেট করুন অথবা AI দিয়ে নতুন প্রশ্ন যুক্ত করুন।"
+                        else "All offline questions in this selection have been attempted. Reset seen history or auto-add fresh AI questions."
                     } else {
-                        if (strings.isBn) "আপনি ${prompt.requested}টি প্রশ্ন চেয়েছেন, কিন্তু মাত্র ${prompt.available}টি নতুন প্রশ্ন বাকি আছে। আপনি কি বাকি প্রশ্নগুলো নিয়েই পরীক্ষা দেবেন নাকি হিস্ট্রি রিসেট করবেন?"
-                        else "You requested ${prompt.requested} unseen MCQs, but only ${prompt.available} unseen remain. Take the remaining ${prompt.available} now, or reset history for the selected Act(s)?"
+                        if (strings.isBn) "আপনি ${prompt.requested}টি প্রশ্ন চেয়েছেন, কিন্তু মাত্র ${prompt.available}টি নতুন প্রশ্ন বাকি আছে।"
+                        else "You requested ${prompt.requested} unseen MCQs, but only ${prompt.available} remain."
                     }
                 )
             },
             confirmButton = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (state.hasGeminiKey && prompt.available < 10) {
+                        Button(
+                            onClick = {
+                                onDismissShortage()
+                                onAutoAddQuestions()
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = BrassGold, contentColor = LegalNavyDark),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("shortage_auto_add_btn")
+                        ) {
+                            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(if (strings.isBn) "AI দিয়ে ২০টি নতুন প্রশ্ন যুক্ত করুন" else "Auto-Find & Add 20 New Questions")
+                        }
+                    }
                     if (prompt.available > 0) {
                         Button(
                             onClick = onTakeRemaining,

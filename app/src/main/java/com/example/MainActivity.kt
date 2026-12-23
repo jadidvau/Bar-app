@@ -129,18 +129,29 @@ fun BarCouncilApp(viewModel: PrepViewModel) {
                             AppTab.HOME -> HomeScreen(
                                 state = state,
                                 strings = strings,
+                                onSelectTrack = viewModel::selectTrack,
                                 onStartFullMock = viewModel::quickStartFullMock,
                                 onOpenExamsTab = { viewModel.selectTab(AppTab.EXAMS) },
                                 onOpenPdfTab = { viewModel.selectTab(AppTab.PDF_IMPORT) },
+                                onSyncCloud = { viewModel.syncBcsCloudBank(silentIfOffline = false) },
+                                onSetAutoAddCount = viewModel::setAutoAddCount,
+                                onSetAutoAddTarget = viewModel::setAutoAddTargetId,
+                                onAutoAddQuestions = { viewModel.autoFindAndAddQuestions() },
+                                onOpenSettingsForKey = viewModel::openSettingsForApiKey,
+                                onClearAiError = viewModel::clearAiError,
                                 onSelectAct = viewModel::quickOpenActExam
                             )
 
                             AppTab.EXAMS -> ExamsConfigScreen(
                                 state = state,
                                 strings = strings,
+                                onSelectTrack = viewModel::selectTrack,
                                 onUpdateConfig = viewModel::updateExamConfig,
                                 onStartExam = { viewModel.tryStartExam() },
+                                onStartBcsOfficialMock = viewModel::quickStartBcsOfficialMock,
                                 onStartOfflineFallback = viewModel::startOfflineFallbackExam,
+                                onAutoAddQuestions = { viewModel.autoFindAndAddQuestions() },
+                                onSetAutoAddCount = viewModel::setAutoAddCount,
                                 onOpenSettingsForKey = viewModel::openSettingsForApiKey,
                                 onClearAiError = viewModel::clearAiError,
                                 onDismissShortage = viewModel::dismissShortagePrompt,
@@ -166,11 +177,15 @@ fun BarCouncilApp(viewModel: PrepViewModel) {
                             )
 
                             AppTab.HISTORY -> HistoryScreen(
-                                history = state.history,
+                                history = state.historyForTrack(state.historyTrackFilter),
+                                selectedTrack = state.historyTrackFilter,
+                                barCount = state.history.size,
+                                bcsCount = state.bcsHistory.size,
                                 strings = strings,
+                                onSelectTrack = viewModel::setHistoryTrackFilter,
                                 onOpenAttempt = viewModel::openAttemptReview,
-                                onDeleteAttempt = viewModel::deleteHistoryItem,
-                                onClearAll = viewModel::clearAllHistory
+                                onDeleteAttempt = { id -> viewModel.deleteHistoryItem(id, state.historyTrackFilter) },
+                                onClearAll = { viewModel.clearAllHistory(state.historyTrackFilter) }
                             )
 
                             AppTab.ABOUT -> AboutSettingsScreen(
@@ -183,7 +198,7 @@ fun BarCouncilApp(viewModel: PrepViewModel) {
                                 onImportJson = viewModel::importQuestionsFromJsonUri,
                                 onExportJson = viewModel::exportAllQuestionsToUri,
                                 onResetAct = viewModel::resetSeenForAct,
-                                onResetAll = viewModel::resetAllSeen
+                                onResetAll = { viewModel.resetAllSeen(state.activeTrack) }
                             )
                         }
                     }

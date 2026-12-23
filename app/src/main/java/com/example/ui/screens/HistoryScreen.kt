@@ -44,8 +44,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import com.example.data.UiStrings
 import com.example.model.ExamAttempt
+import com.example.model.ExamTrack
 import com.example.ui.components.formatDuration
 import com.example.ui.theme.BrassGold
 import com.example.ui.theme.CorrectEmerald
@@ -57,7 +60,11 @@ import java.util.Locale
 @Composable
 fun HistoryScreen(
     history: List<ExamAttempt>,
+    selectedTrack: ExamTrack,
+    barCount: Int,
+    bcsCount: Int,
     strings: UiStrings,
+    onSelectTrack: (ExamTrack) -> Unit,
     onOpenAttempt: (ExamAttempt) -> Unit,
     onDeleteAttempt: (String) -> Unit,
     onClearAll: () -> Unit
@@ -65,69 +72,106 @@ fun HistoryScreen(
     var confirmClear by remember { mutableStateOf(false) }
     val dateFmt = remember { SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.US) }
 
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        if (history.isEmpty()) {
-            Column(
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 680.dp)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilterChip(
+                selected = selectedTrack == ExamTrack.BAR_COUNCIL,
+                onClick = { onSelectTrack(ExamTrack.BAR_COUNCIL) },
+                label = { Text("${strings.trackBarCouncil} ($barCount)") },
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(32.dp),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier.size(72.dp)
+                    .weight(1f)
+                    .testTag("history_track_bar"),
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                )
+            )
+            FilterChip(
+                selected = selectedTrack == ExamTrack.BCS_PRELIM,
+                onClick = { onSelectTrack(ExamTrack.BCS_PRELIM) },
+                label = { Text("${strings.trackBcsPrelim} ($bcsCount)") },
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("history_track_bcs"),
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                )
+            )
+        }
+
+        Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+            if (history.isEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(32.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Rounded.History,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(36.dp)
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(16.dp))
-                Text(
-                    text = strings.historyEmptyTitle,
-                    style = MaterialTheme.typography.titleLarge,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = strings.historyEmptyHint,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
-                )
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .widthIn(max = 680.dp),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier.size(72.dp)
                     ) {
-                        Text(
-                            text = "${strings.historyTitle} (${history.size})",
-                            style = MaterialTheme.typography.titleLarge
-                        )
-                        TextButton(
-                            onClick = { confirmClear = true },
-                            modifier = Modifier.testTag("history_clear_all_btn")
-                        ) {
-                            Text(strings.clearHistory, color = WrongCrimson)
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.History,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(36.dp)
+                            )
                         }
                     }
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Text(
+                        text = strings.historyEmptyTitle,
+                        style = MaterialTheme.typography.titleLarge,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = strings.historyEmptyHint,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
                 }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = 680.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "${strings.historyTitle} (${history.size})",
+                                style = MaterialTheme.typography.titleLarge
+                            )
+                            TextButton(
+                                onClick = { confirmClear = true },
+                                modifier = Modifier.testTag("history_clear_all_btn")
+                            ) {
+                                Text(strings.clearHistory, color = WrongCrimson)
+                            }
+                        }
+                    }
 
                 items(history, key = { it.id }) { attempt ->
                     Card(
@@ -204,6 +248,7 @@ fun HistoryScreen(
             }
         }
     }
+}
 
     if (confirmClear) {
         AlertDialog(

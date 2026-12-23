@@ -65,8 +65,10 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.ActsRegistry
+import com.example.data.BcsRegistry
 import com.example.data.UiStrings
 import com.example.model.AppLanguage
+import com.example.model.ExamTrack
 import com.example.ui.components.DeveloperFooter
 import com.example.ui.theme.BrassGold
 import com.example.ui.theme.CorrectEmerald
@@ -385,10 +387,14 @@ fun AboutSettingsScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.Code, contentDescription = null, tint = BrassGold)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text(strings.jsonToolsTitle, style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                text = if (strings.isBn) "JSON / CSV প্রশ্নব্যাংক ইমপোর্ট ও এক্সপোর্ট"
+                                else "JSON / CSV Import & Export",
+                                style = MaterialTheme.typography.titleSmall
+                            )
                         }
                         Text(
-                            text = "${state.allQuestions.size} total MCQs (${state.customQuestionCount} custom imported)",
+                            text = "Bar Council: ${state.allQuestions.size} (${state.customQuestionCount} custom) • BCS: ${state.bcsQuestions.size} (${state.bcsSyncedQuestionCount} synced/AI)",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -397,7 +403,11 @@ fun AboutSettingsScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             OutlinedButton(
-                                onClick = { jsonImporter.launch(arrayOf("application/json", "text/plain")) },
+                                onClick = {
+                                    jsonImporter.launch(
+                                        arrayOf("application/json", "text/csv", "text/comma-separated-values", "text/plain")
+                                    )
+                                },
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(48.dp)
@@ -405,10 +415,14 @@ fun AboutSettingsScreen(
                             ) {
                                 Icon(Icons.Rounded.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text(strings.importJson)
+                                Text(if (strings.isBn) "JSON / CSV ইমপোর্ট" else "Import JSON/CSV", maxLines = 1)
                             }
                             OutlinedButton(
-                                onClick = { jsonExporter.launch("bd_bar_council_mcqs.json") },
+                                onClick = {
+                                    val fname = if (state.activeTrack == ExamTrack.BCS_PRELIM)
+                                        "bcs_prelim_mcqs.json" else "bd_bar_council_mcqs.json"
+                                    jsonExporter.launch(fname)
+                                },
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(48.dp)
@@ -416,7 +430,7 @@ fun AboutSettingsScreen(
                             ) {
                                 Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text(strings.exportJson)
+                                Text(strings.exportJson, maxLines = 1)
                             }
                         }
                     }
@@ -443,12 +457,12 @@ fun AboutSettingsScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            ActsRegistry.allActs.forEach { act ->
+                            BcsRegistry.unitsForTrack(state.activeTrack).forEach { unit ->
                                 OutlinedButton(
-                                    onClick = { pendingResetActId = act.id },
-                                    modifier = Modifier.testTag("reset_act_${act.id}")
+                                    onClick = { pendingResetActId = unit.id },
+                                    modifier = Modifier.testTag("reset_act_${unit.id}")
                                 ) {
-                                    Text(act.shortCode)
+                                    Text(unit.shortCode)
                                 }
                             }
                         }
@@ -463,7 +477,11 @@ fun AboutSettingsScreen(
                                 .height(48.dp)
                                 .testTag("reset_all_seen_button")
                         ) {
-                            Text(strings.resetAllSeen)
+                            Text(
+                                if (state.activeTrack == ExamTrack.BCS_PRELIM) {
+                                    if (strings.isBn) "সব ১০টি বিসিএস বিষয় রিসেট করুন" else "Reset All 10 BCS Subjects"
+                                } else strings.resetAllSeen
+                            )
                         }
                     }
                 }
@@ -476,7 +494,7 @@ fun AboutSettingsScreen(
     }
 
     pendingResetActId?.let { actId ->
-        val actName = ActsRegistry.findById(actId)?.let {
+        val actName = BcsRegistry.findUnitAnywhere(actId)?.let {
             if (strings.isBn) it.nameBn else it.nameEn
         } ?: actId
         AlertDialog(
@@ -507,8 +525,13 @@ fun AboutSettingsScreen(
             title = { Text(strings.resetConfirmTitle) },
             text = {
                 Text(
-                    if (strings.isBn) "সব ৭টি আইনের সমাধানকৃত প্রশ্ন হিস্ট্রি রিসেট করতে চান?"
-                    else "Reset seen/attempted tracking for all 7 Acts? This cannot be undone."
+                    if (state.activeTrack == ExamTrack.BCS_PRELIM) {
+                        if (strings.isBn) "সব ১০টি বিসিএস বিষয়ের সমাধানকৃত প্রশ্ন হিস্ট্রি রিসেট করতে চান?"
+                        else "Reset seen/attempted tracking for all 10 BCS subjects? This cannot be undone."
+                    } else {
+                        if (strings.isBn) "সব ৭টি আইনের সমাধানকৃত প্রশ্ন হিস্ট্রি রিসেট করতে চান?"
+                        else "Reset seen/attempted tracking for all 7 Acts? This cannot be undone."
+                    }
                 )
             },
             confirmButton = {

@@ -53,7 +53,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.data.ActsRegistry
+import com.example.data.BcsRegistry
 import com.example.data.UiStrings
 import com.example.model.AttemptQuestionRecord
 import com.example.model.ExamAttempt
@@ -208,8 +208,9 @@ fun ExamResultScreen(
                                 ScoreStatBox(strings.timeTaken, formatDuration(attempt.timeTakenSeconds), BrassGold, Modifier.weight(1f))
                             }
                             if (attempt.negativeMarkingEnabled) {
+                                val penaltyLabel = String.format(Locale.US, "-%.2f", attempt.negativePenaltyPerWrong)
                                 Text(
-                                    text = "${strings.deducted}: -${String.format(Locale.US, "%.2f", attempt.negativeMarksDeducted)} (${strings.negativeMarkingLabel})",
+                                    text = "${strings.deducted}: -${String.format(Locale.US, "%.2f", attempt.negativeMarksDeducted)} ($penaltyLabel)",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color.White.copy(alpha = 0.8f)
                                 )
@@ -335,7 +336,7 @@ private fun ReviewQuestionCard(
     darkMode: Boolean,
     strings: UiStrings
 ) {
-    val act = ActsRegistry.findById(record.actId)
+    val act = BcsRegistry.findUnitAnywhere(record.actId)
     val correctBg = if (darkMode) CorrectEmeraldBgDark else CorrectEmeraldBgLight
     val wrongBg = if (darkMode) WrongCrimsonBgDark else WrongCrimsonBgLight
     val optionsList = if (strings.isBn) record.optionsBn else record.optionsEn

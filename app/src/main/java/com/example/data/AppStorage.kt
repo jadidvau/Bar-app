@@ -5,6 +5,7 @@ import com.example.model.AppLanguage
 import com.example.model.AttemptQuestionRecord
 import com.example.model.ExamAttempt
 import com.example.model.ExamMode
+import com.example.model.ExamTrack
 import com.example.model.McqQuestion
 import org.json.JSONArray
 import org.json.JSONObject
@@ -14,6 +15,10 @@ class AppStorage(private val context: Context) {
     private val prefs = context.getSharedPreferences("bar_council_prefs", Context.MODE_PRIVATE)
     private val customQuestionsFile = File(context.filesDir, "custom_questions.json")
     private val examHistoryFile = File(context.filesDir, "exam_history.json")
+    private val bcsQuestionsFile = File(context.filesDir, "bcs_questions.json")
+    private val bcsHistoryFile = File(context.filesDir, "bcs_history.json")
+    private val bcsSeenIdsFile = File(context.filesDir, "bcs_seen_ids.txt")
+    private val bcsSeenFpsFile = File(context.filesDir, "bcs_seen_fps.txt")
     private val lastPdfTextFile = File(context.filesDir, "last_pdf_text.txt")
 
     fun loadDarkMode(): Boolean = prefs.getBoolean("dark_mode", false)
@@ -42,6 +47,16 @@ class AppStorage(private val context: Context) {
         prefs.edit().putStringSet("seen_fingerprints", fps.toSet()).apply()
     }
 
+    // Large-capacity file-backed sets for BCS track (handles 5,000+ entries smoothly)
+    fun loadBcsSeenQuestions(): Set<String> = readLinesAsSet(bcsSeenIdsFile)
+    fun saveBcsSeenQuestions(ids: Set<String>) = writeSetAsLines(bcsSeenIdsFile, ids)
+
+    fun loadBcsSeenFingerprints(): Set<String> = readLinesAsSet(bcsSeenFpsFile)
+    fun saveBcsSeenFingerprints(fps: Set<String>) = writeSetAsLines(bcsSeenFpsFile, fps)
+
+    fun loadBcsLastSyncMillis(): Long = prefs.getLong("bcs_last_sync_millis", 0L)
+    fun saveBcsLastSyncMillis(ts: Long) = prefs.edit().putLong("bcs_last_sync_millis", ts).apply()
+
     fun loadGeminiApiKey(): String = prefs.getString("gemini_api_key", "") ?: ""
     fun saveGeminiApiKey(key: String) = prefs.edit().putString("gemini_api_key", key.trim()).apply()
 
@@ -55,7 +70,7 @@ class AppStorage(private val context: Context) {
 
     fun loadCustomQuestions(): List<McqQuestion> = runCatching {
         if (!customQuestionsFile.exists()) return emptyList()
-        parseQuestionsJson(customQuestionsFile.readText(Charsets.UTF_8), markCustom = true)
+        parseQuestionsJson(customQuestionsFile.readText(Charsets.UTF_8), markCustom = true, defaultTrack = ExamTrack.BAR_COUNCIL)
     }.getOrDefault(emptyList())
 
     fun saveCustomQuestions(list: List<McqQuestion>) {
@@ -64,9 +79,27 @@ class AppStorage(private val context: Context) {
         }
     }
 
-    fun loadHistory(): List<ExamAttempt> = runCatching {
-        if (!examHistoryFile.exists()) return emptyList()
-        val arr = JSONArray(examHistoryFile.readText(Charsets.UTF_8))
+    fun loadBcsQuestions(): List<McqQuestion> = runCatching {
+        if (!bcsQuestionsFile.exists()) return emptyList()
+        parseQuestionsJson(bcsQuestionsFile.readText(Charsets.UTF_8), markCustom = true, defaultTrack = ExamTrack.BCS_PRELIM)
+    }.getOrDefault(emptyList())
+
+    fun saveBcsQuestions(list: List<McqQuestion>) {
+        runCatching {
+            // Compact JSON without pretty-print indentation for fast reads/writes at 5,000+ items
+            bcsQuestionsFile.writeText(exportQuestionsToJson(list, pretty = false), Charsets.UTF_8)
+        }
+    }
+
+    fun loadHistory(): List<ExamAttempt> = loadHistoryFromFile(examHistoryFile, ExamTrack.BAR_COUNCIL)
+    fun saveHistory(history: List<ExamAttempt>) = saveHistoryToFile(examHistoryFile, history)
+
+    fun loadBcsHistory(): List<ExamAttempt> = loadHistoryFromFile(bcsHistoryFile, ExamTrack.BCS_PRELIM)
+    fun saveBcsHistory(history: List<ExamAttempt>) = saveHistoryToFile(bcsHistoryFile, history)
+
+    private fun loadHistoryFromFile(file: File, defaultTrack: ExamTrack): List<ExamAttempt> = runCatching {
+        if (!file.exists()) return emptyList()
+        val arr = JSONArray(file.readText(Charsets.UTF_8))
         val out = mutableListOf<ExamAttempt>()
         for (i in 0 until arr.length()) {
             val o = arr.getJSONObject(i)
@@ -93,6 +126,9 @@ class AppStorage(private val context: Context) {
                     )
                 )
             }
+            val track = runCatching {
+                ExamTrack.valueOf(o.optString("track", defaultTrack.name))
+            }.getOrDefault(defaultTrack)
             out.add(
                 ExamAttempt(
                     id = o.getString("id"),
@@ -111,14 +147,16 @@ class AppStorage(private val context: Context) {
                     passed = o.getBoolean("passed"),
                     timeTakenSeconds = o.optInt("timeTakenSeconds", 0),
                     records = records,
-                    isRetakeWrongOnly = o.optBoolean("isRetakeWrongOnly", false)
+                    isRetakeWrongOnly = o.optBoolean("isRetakeWrongOnly", false),
+                    track = track,
+                    negativePenaltyPerWrong = o.optDouble("negativePenaltyPerWrong", track.defaultNegativePenalty)
                 )
             )
         }
         out.sortedByDescending { it.timestampMillis }
     }.getOrDefault(emptyList())
 
-    fun saveHistory(history: List<ExamAttempt>) {
+    private fun saveHistoryToFile(file: File, history: List<ExamAttempt>) {
         runCatching {
             val arr = JSONArray()
             history.forEach { attempt ->
@@ -139,6 +177,8 @@ class AppStorage(private val context: Context) {
                 o.put("passed", attempt.passed)
                 o.put("timeTakenSeconds", attempt.timeTakenSeconds)
                 o.put("isRetakeWrongOnly", attempt.isRetakeWrongOnly)
+                o.put("track", attempt.track.name)
+                o.put("negativePenaltyPerWrong", attempt.negativePenaltyPerWrong)
                 val recArr = JSONArray()
                 attempt.records.forEach { r ->
                     val ro = JSONObject()
@@ -162,11 +202,11 @@ class AppStorage(private val context: Context) {
                 o.put("records", recArr)
                 arr.put(o)
             }
-            examHistoryFile.writeText(arr.toString(), Charsets.UTF_8)
+            file.writeText(arr.toString(), Charsets.UTF_8)
         }
     }
 
-    fun exportQuestionsToJson(questions: List<McqQuestion>): String {
+    fun exportQuestionsToJson(questions: List<McqQuestion>, pretty: Boolean = true): String {
         val arr = JSONArray()
         questions.forEach { q ->
             val o = JSONObject()
@@ -182,27 +222,47 @@ class AppStorage(private val context: Context) {
             o.put("reference", q.reference)
             o.put("explanationEn", q.explanationEn)
             o.put("explanationBn", q.explanationBn)
+            o.put("track", q.track.name)
+            if (q.bcsBatch.isNotEmpty()) o.put("bcsBatch", q.bcsBatch)
             arr.put(o)
         }
-        return arr.toString(2)
+        return if (pretty) arr.toString(2) else arr.toString()
     }
 
-    fun parseQuestionsJson(rawJson: String, markCustom: Boolean = true): List<McqQuestion> {
+    fun parseQuestionsJson(
+        rawJson: String,
+        markCustom: Boolean = true,
+        defaultTrack: ExamTrack = ExamTrack.BAR_COUNCIL
+    ): List<McqQuestion> {
         val trimmed = rawJson.trim()
         val arr = if (trimmed.startsWith("[")) JSONArray(trimmed)
-        else JSONObject(trimmed).getJSONArray("questions")
-        val validActIds = ActsRegistry.allActs.map { it.id }.toSet()
+        else {
+            val obj = JSONObject(trimmed)
+            obj.optJSONArray("questions")
+                ?: obj.optJSONArray("data")
+                ?: obj.optJSONArray("items")
+                ?: JSONArray()
+        }
+        val validBarIds = ActsRegistry.allActs.map { it.id }.toSet()
+        val validBcsIds = BcsRegistry.allSubjectIds
         val result = mutableListOf<McqQuestion>()
         for (i in 0 until arr.length()) {
-            val o = arr.getJSONObject(i)
+            val o = arr.optJSONObject(i) ?: continue
             val qEn = o.optString("questionEn", o.optString("question", "")).trim()
             val qBn = o.optString("questionBn", qEn).trim()
             val optsEnArr = o.optJSONArray("optionsEn") ?: o.optJSONArray("options") ?: continue
             val optsEn = jsonArrayToStrings(optsEnArr)
             if (optsEn.size != 4 || qEn.isEmpty()) continue
             val optsBn = o.optJSONArray("optionsBn")?.let { jsonArrayToStrings(it) }?.takeIf { it.size == 4 } ?: optsEn
-            val actIdRaw = o.optString("actId", "cpc_1908")
-            val actId = if (actIdRaw in validActIds) actIdRaw else "cpc_1908"
+            val track = runCatching {
+                ExamTrack.valueOf(o.optString("track", defaultTrack.name))
+            }.getOrDefault(defaultTrack)
+            val actIdRaw = o.optString("actId", o.optString("subject", ""))
+            val actId = if (track == ExamTrack.BCS_PRELIM) {
+                if (actIdRaw in validBcsIds) actIdRaw else BcsRegistry.classifySubject(actIdRaw, qEn)
+            } else {
+                if (actIdRaw in validBarIds) actIdRaw else "cpc_1908"
+            }
             val id = o.optString("id", "").ifBlank { "custom_${System.currentTimeMillis()}_$i" }
             val expEn = o.optString("explanationEn", o.optString("explanation", "")).trim()
             val expBn = o.optString("explanationBn", expEn).trim()
@@ -222,11 +282,115 @@ class AppStorage(private val context: Context) {
                     reference = o.optString("reference", "Custom Import").trim(),
                     explanationEn = expEn,
                     explanationBn = expBn,
-                    isCustom = markCustom
+                    isCustom = markCustom,
+                    track = track,
+                    bcsBatch = o.optString("bcsBatch", o.optString("bcs_batch", "")).trim()
                 )
             )
         }
         return result
+    }
+
+    /**
+     * Parses simple CSV backup files with columns:
+     * question, optionA, optionB, optionC, optionD, answer(0-3 or A-D), explanation, subject/actId, batch/reference
+     */
+    fun parseQuestionsCsv(rawCsv: String, defaultTrack: ExamTrack): List<McqQuestion> {
+        val lines = rawCsv.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        if (lines.isEmpty()) return emptyList()
+        val firstLower = lines.first().lowercase()
+        val startIdx = if (firstLower.contains("question") && (firstLower.contains("option") || firstLower.contains("answer"))) 1 else 0
+        val out = mutableListOf<McqQuestion>()
+        val validBarIds = ActsRegistry.allActs.map { it.id }.toSet()
+
+        for (i in startIdx until lines.size) {
+            val cols = splitCsvLine(lines[i])
+            if (cols.size < 6) continue
+            val qText = cols[0].trim()
+            val opts = listOf(cols[1].trim(), cols[2].trim(), cols[3].trim(), cols[4].trim())
+            if (qText.isEmpty() || opts.any { it.isEmpty() }) continue
+            val rawAns = cols[5].trim().lowercase()
+            val correctIdx = when (rawAns) {
+                "0", "a", "ক" -> 0
+                "1", "b", "খ" -> 1
+                "2", "c", "গ" -> 2
+                "3", "d", "ঘ" -> 3
+                "4" -> 3
+                else -> rawAns.toIntOrNull()?.let { if (it in 1..4) it - 1 else it.coerceIn(0, 3) }
+                    ?: opts.indexOfFirst { it.equals(rawAns, ignoreCase = true) }.coerceAtLeast(0)
+            }
+            val explanation = cols.getOrNull(6)?.trim().orEmpty()
+            val rawUnit = cols.getOrNull(7)?.trim().orEmpty()
+            val rawRefOrBatch = cols.getOrNull(8)?.trim().orEmpty()
+            val actId = if (defaultTrack == ExamTrack.BCS_PRELIM) {
+                BcsRegistry.classifySubject(rawUnit, qText)
+            } else {
+                if (rawUnit in validBarIds) rawUnit else "cpc_1908"
+            }
+            out.add(
+                McqQuestion(
+                    id = "csv_${QuestionDeduplicator.fingerprint(qText)}",
+                    actId = actId,
+                    topicEn = rawUnit.ifBlank { "CSV Import" },
+                    topicBn = rawUnit.ifBlank { "CSV ইমপোর্ট" },
+                    questionEn = qText,
+                    questionBn = qText,
+                    optionsEn = opts,
+                    optionsBn = opts,
+                    correctIndex = correctIdx,
+                    reference = rawRefOrBatch.ifBlank { "CSV Import" },
+                    explanationEn = explanation.ifBlank { "Imported from CSV file." },
+                    explanationBn = explanation.ifBlank { "CSV ফাইল থেকে সংগৃহীত।" },
+                    isCustom = true,
+                    track = defaultTrack,
+                    bcsBatch = if (defaultTrack == ExamTrack.BCS_PRELIM) BcsRegistry.normalizeBatchLabel(rawRefOrBatch) else ""
+                )
+            )
+        }
+        return out
+    }
+
+    private fun splitCsvLine(line: String): List<String> {
+        val result = mutableListOf<String>()
+        val sb = StringBuilder()
+        var inQuotes = false
+        var i = 0
+        while (i < line.length) {
+            val c = line[i]
+            when {
+                c == '"' && inQuotes && i + 1 < line.length && line[i + 1] == '"' -> {
+                    sb.append('"')
+                    i++
+                }
+                c == '"' -> inQuotes = !inQuotes
+                c == ',' && !inQuotes -> {
+                    result.add(sb.toString())
+                    sb.setLength(0)
+                }
+                else -> sb.append(c)
+            }
+            i++
+        }
+        result.add(sb.toString())
+        return result
+    }
+
+    private fun readLinesAsSet(file: File): Set<String> = runCatching {
+        if (!file.exists()) return emptySet()
+        file.bufferedReader(Charsets.UTF_8).useLines { lines ->
+            lines.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        }
+    }.getOrDefault(emptySet())
+
+    private fun writeSetAsLines(file: File, items: Set<String>) {
+        runCatching {
+            file.bufferedWriter(Charsets.UTF_8).use { writer ->
+                items.forEach { line ->
+                    writer.write(line)
+                    writer.newLine()
+                }
+            }
+        }
     }
 
     private fun jsonArrayToStrings(arr: JSONArray): List<String> =

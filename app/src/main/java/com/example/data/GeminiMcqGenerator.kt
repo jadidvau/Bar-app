@@ -2,6 +2,7 @@ package com.example.data
 
 import com.example.model.AppLanguage
 import com.example.model.DifficultyLevel
+import com.example.model.ExamTrack
 import com.example.model.McqQuestion
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -23,6 +24,79 @@ object GeminiMcqGenerator {
     private const val MODEL_ENDPOINT =
         "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
 
+    suspend fun generateAutoAddQuestions(
+        apiKey: String,
+        track: ExamTrack,
+        targetIds: Set<String>,
+        topicOrSectionFocus: String,
+        count: Int,
+        difficulty: DifficultyLevel,
+        language: AppLanguage,
+        avoidSummaries: List<String>,
+        onBatchProgress: ((Int, Int) -> Unit)? = null
+    ): AiGenResult = withContext(Dispatchers.IO) {
+        val cleanKey = apiKey.trim()
+        if (cleanKey.isEmpty()) {
+            return@withContext AiGenResult.Error(
+                message = "No Gemini API key configured. Add your key in About & Settings to auto-find and add fresh questions.",
+                isMissingKey = true
+            )
+        }
+        val clampedTotal = count.coerceIn(5, 50)
+        // Chunk large batches (e.g. 50 -> 25 + 25) so Gemini never truncates JSON
+        val batchSizes = if (clampedTotal > 25) listOf(25, clampedTotal - 25) else listOf(clampedTotal)
+        val collected = mutableListOf<McqQuestion>()
+        val dynamicAvoid = avoidSummaries.toMutableList()
+        var lastError: AiGenResult.Error? = null
+
+        for ((batchIdx, batchCount) in batchSizes.withIndex()) {
+            onBatchProgress?.invoke(collected.size, clampedTotal)
+            val res = if (track == ExamTrack.BCS_PRELIM) {
+                generateBcsBatch(
+                    cleanKey = cleanKey,
+                    subjectIds = targetIds,
+                    topicFocus = topicOrSectionFocus,
+                    count = batchCount,
+                    difficulty = difficulty,
+                    language = language,
+                    avoidSummaries = dynamicAvoid
+                )
+            } else {
+                generateBarCouncilBatch(
+                    cleanKey = cleanKey,
+                    actIds = targetIds,
+                    topicOrSectionFocus = topicOrSectionFocus,
+                    count = batchCount,
+                    difficulty = difficulty,
+                    language = language,
+                    avoidSummaries = dynamicAvoid
+                )
+            }
+
+            when (res) {
+                is AiGenResult.Success -> {
+                    collected.addAll(res.questions)
+                    res.questions.forEach { q ->
+                        dynamicAvoid.add(0, "${q.reference}: ${q.questionEn.take(80)}")
+                    }
+                    onBatchProgress?.invoke(collected.size, clampedTotal)
+                }
+                is AiGenResult.Error -> {
+                    lastError = res
+                    if (batchIdx == 0 && collected.isEmpty()) {
+                        return@withContext res
+                    }
+                }
+            }
+        }
+
+        if (collected.isEmpty()) {
+            lastError ?: AiGenResult.Error("Gemini returned no valid questions. Please try again.")
+        } else {
+            AiGenResult.Success(collected)
+        }
+    }
+
     suspend fun generateFreshExamQuestions(
         apiKey: String,
         actIds: Set<String>,
@@ -30,17 +104,30 @@ object GeminiMcqGenerator {
         count: Int,
         difficulty: DifficultyLevel,
         language: AppLanguage,
+        avoidSummaries: List<String>,
+        track: ExamTrack = ExamTrack.BAR_COUNCIL
+    ): AiGenResult = generateAutoAddQuestions(
+        apiKey = apiKey,
+        track = track,
+        targetIds = actIds,
+        topicOrSectionFocus = topicOrSectionFocus,
+        count = count.coerceIn(1, 30),
+        difficulty = difficulty,
+        language = language,
+        avoidSummaries = avoidSummaries
+    )
+
+    private fun generateBarCouncilBatch(
+        cleanKey: String,
+        actIds: Set<String>,
+        topicOrSectionFocus: String,
+        count: Int,
+        difficulty: DifficultyLevel,
+        language: AppLanguage,
         avoidSummaries: List<String>
-    ): AiGenResult = withContext(Dispatchers.IO) {
-        val cleanKey = apiKey.trim()
-        if (cleanKey.isEmpty()) {
-            return@withContext AiGenResult.Error(
-                message = "No Gemini API key configured. Add your key in About & Settings to generate unlimited fresh questions.",
-                isMissingKey = true
-            )
-        }
-        val safeCount = count.coerceIn(1, 30)
-        val actNames = actIds.mapNotNull { id ->
+    ): AiGenResult {
+        val validIds = if (actIds.isEmpty()) ActsRegistry.allActs.map { it.id }.toSet() else actIds
+        val actNames = validIds.mapNotNull { id ->
             ActsRegistry.findById(id)?.let { "${it.id} (${it.nameEn})" }
         }.joinToString(", ")
 
@@ -57,7 +144,7 @@ object GeminiMcqGenerator {
 
         val prompt = """
 You are a senior Bangladeshi Bar Council Enrolment Exam examiner.
-Generate exactly $safeCount BRAND-NEW, high-yield, legally accurate multiple-choice questions strictly grounded in the **Bangladeshi Bare Acts** (including Bangladesh amendments: Penal Code s.82 age 9 & s.57 life=30 yrs, Civil Courts Amendment 2021, CPC s.89A mediation / s.115 revision / O.VIII R.1 30-60 working days / O.IX R.9A, CrPC judicial-executive separation & s.167(5) 120 days, Evidence Amendment 2022 deleting s.155(4), SRA s.21A registered written sale contract, Limitation Act Art.113 1 year, Bar Council Order P.O. 46 of 1972).
+Generate exactly $count BRAND-NEW, high-yield, legally accurate multiple-choice questions strictly grounded in the **Bangladeshi Bare Acts** (including Bangladesh amendments: Penal Code s.82 age 9 & s.57 life=30 yrs, Civil Courts Amendment 2021, CPC s.89A mediation / s.115 revision / O.VIII R.1 30-60 working days / O.IX R.9A, CrPC judicial-executive separation & s.167(5) 120 days, Evidence Amendment 2022 deleting s.155(4), SRA s.21A registered written sale contract, Limitation Act Art.113 1 year, Bar Council Order P.O. 46 of 1972).
 
 Target Act(s): $actNames
 Difficulty: ${difficulty.name}
@@ -65,7 +152,7 @@ Primary user language emphasis: ${if (language == AppLanguage.BN) "Bangla (with 
 $focusLine
 $avoidBlock
 
-Return a JSON array of exactly $safeCount objects. Every object MUST include:
+Return a JSON array of exactly $count objects. Every object MUST include:
 - actId: exact matching ID from [$actNames]
 - topicEn, topicBn
 - questionEn, questionBn (clear, unambiguous legal MCQ)
@@ -76,7 +163,67 @@ Return a JSON array of exactly $safeCount objects. Every object MUST include:
 - explanationEn, explanationBn: concise reasoning explaining BOTH why the right option is correct AND why the main distractors are wrong.
 """.trimIndent()
 
-        callGeminiStructured(cleanKey, prompt, actIds.firstOrNull() ?: "cpc_1908")
+        return callGeminiStructured(
+            apiKey = cleanKey,
+            prompt = prompt,
+            fallbackActId = validIds.firstOrNull() ?: "cpc_1908",
+            track = ExamTrack.BAR_COUNCIL
+        )
+    }
+
+    private fun generateBcsBatch(
+        cleanKey: String,
+        subjectIds: Set<String>,
+        topicFocus: String,
+        count: Int,
+        difficulty: DifficultyLevel,
+        language: AppLanguage,
+        avoidSummaries: List<String>
+    ): AiGenResult {
+        val validIds = if (subjectIds.isEmpty()) BcsRegistry.allSubjectIds else subjectIds
+        val subjectNames = validIds.mapNotNull { id ->
+            BcsRegistry.findById(id)?.let { "${it.id} (${it.nameEn})" }
+        }.joinToString(", ")
+
+        val avoidBlock = if (avoidSummaries.isNotEmpty()) {
+            val sample = avoidSummaries.take(80).joinToString("\n- ")
+            "\n\nCRITICAL — DO NOT repeat or paraphrase any of these existing BCS questions:\n- $sample"
+        } else ""
+
+        val focusLine = if (topicFocus.isNotBlank()) {
+            "Focus strictly on: $topicFocus."
+        } else {
+            "Model authentic BPSC BCS Preliminary (10th–50th BCS standard) exam questions spanning high-yield concepts and recent Bangladesh/global affairs."
+        }
+
+        val prompt = """
+You are a senior Bangladesh Public Service Commission (BPSC) BCS Preliminary exam setter.
+Generate exactly $count BRAND-NEW, factually verified, bilingual multiple-choice questions for the **BCS Preliminary Examination (200-mark syllabus)**.
+
+Target Subject(s): $subjectNames
+Difficulty: ${difficulty.name}
+Language emphasis: ${if (language == AppLanguage.BN) "Bangla primary (with accurate English version)" else "English primary (with accurate Bangla version)"}
+$focusLine
+$avoidBlock
+
+Return a JSON array of exactly $count objects. Every object MUST include:
+- actId: exact matching subject ID from [$subjectNames]
+- topicEn, topicBn
+- bcsBatch: e.g. "AI Model 2025" or "BCS Pattern"
+- questionEn, questionBn (accurate, unambiguous MCQ)
+- optionsEn: array of exactly 4 distinct plausible options
+- optionsBn: array of exactly 4 matching Bangla options
+- correctIndex: integer 0..3
+- reference: concise source/subject tag (e.g., "BCS Pattern • Constitution")
+- explanationEn, explanationBn: clear concise explanation of why the correct answer is right.
+""".trimIndent()
+
+        return callGeminiStructured(
+            apiKey = cleanKey,
+            prompt = prompt,
+            fallbackActId = validIds.firstOrNull() ?: "bcs_bd_affairs",
+            track = ExamTrack.BCS_PRELIM
+        )
     }
 
     suspend fun generateFromBareActText(
@@ -126,13 +273,14 @@ Return a JSON array of exactly $safeCount objects, each with:
 - explanationEn, explanationBn: clear legal reasoning explaining why the correct answer is right and why key distractors are wrong.
 """.trimIndent()
 
-        callGeminiStructured(cleanKey, prompt, targetActId)
+        callGeminiStructured(cleanKey, prompt, targetActId, ExamTrack.BAR_COUNCIL)
     }
 
     private fun callGeminiStructured(
         apiKey: String,
         prompt: String,
-        fallbackActId: String
+        fallbackActId: String,
+        track: ExamTrack
     ): AiGenResult {
         var conn: HttpURLConnection? = null
         return try {
@@ -140,7 +288,7 @@ Return a JSON array of exactly $safeCount objects, each with:
             conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 connectTimeout = 20000
-                readTimeout = 60000
+                readTimeout = 70000
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=UTF-8")
             }
@@ -151,6 +299,7 @@ Return a JSON array of exactly $safeCount objects, each with:
                     put("actId", JSONObject().put("type", "STRING"))
                     put("topicEn", JSONObject().put("type", "STRING"))
                     put("topicBn", JSONObject().put("type", "STRING"))
+                    put("bcsBatch", JSONObject().put("type", "STRING"))
                     put("questionEn", JSONObject().put("type", "STRING"))
                     put("questionBn", JSONObject().put("type", "STRING"))
                     put("optionsEn", JSONObject().put("type", "ARRAY").put("items", JSONObject().put("type", "STRING")))
@@ -210,7 +359,11 @@ Return a JSON array of exactly $safeCount objects, each with:
                 .trim()
 
             val arr = parseJsonArrayLenient(text)
-            val validActIds = ActsRegistry.allActs.map { it.id }.toSet()
+            val validIds = if (track == ExamTrack.BCS_PRELIM) {
+                BcsRegistry.allSubjectIds
+            } else {
+                ActsRegistry.allActs.map { it.id }.toSet()
+            }
             val out = mutableListOf<McqQuestion>()
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
@@ -220,22 +373,34 @@ Return a JSON array of exactly $safeCount objects, each with:
                 val qBn = o.optString("questionBn", qEn).trim()
                 if (qEn.isEmpty() || optsEn.size != 4) continue
                 val rawAct = o.optString("actId", fallbackActId).trim()
-                val actId = if (rawAct in validActIds) rawAct else fallbackActId
+                val actId = when {
+                    rawAct in validIds -> rawAct
+                    track == ExamTrack.BCS_PRELIM -> BcsRegistry.classifySubject(rawAct, qEn)
+                    else -> fallbackActId
+                }
+                val batchLabel = if (track == ExamTrack.BCS_PRELIM) {
+                    o.optString("bcsBatch", "AI BCS Pattern").ifBlank { "AI BCS Pattern" }
+                } else ""
                 out.add(
                     McqQuestion(
-                        id = "ai_${UUID.randomUUID().toString().take(10)}",
+                        id = if (track == ExamTrack.BCS_PRELIM) "ai_bcs_${UUID.randomUUID().toString().take(10)}"
+                        else "ai_${UUID.randomUUID().toString().take(10)}",
                         actId = actId,
-                        topicEn = o.optString("topicEn", "Bare Act AI").ifBlank { "Bare Act AI" },
-                        topicBn = o.optString("topicBn", "মূল আইন AI").ifBlank { "মূল আইন AI" },
+                        topicEn = o.optString("topicEn", if (track == ExamTrack.BCS_PRELIM) "BCS AI" else "Bare Act AI")
+                            .ifBlank { if (track == ExamTrack.BCS_PRELIM) "BCS AI" else "Bare Act AI" },
+                        topicBn = o.optString("topicBn", if (track == ExamTrack.BCS_PRELIM) "বিসিএস AI" else "মূল আইন AI")
+                            .ifBlank { if (track == ExamTrack.BCS_PRELIM) "বিসিএস AI" else "মূল আইন AI" },
                         questionEn = qEn,
                         questionBn = qBn,
                         optionsEn = optsEn,
                         optionsBn = if (optsBn.size == 4) optsBn else optsEn,
                         correctIndex = o.optInt("correctIndex", 0).coerceIn(0, 3),
-                        reference = o.optString("reference", "Bare Act").trim(),
+                        reference = o.optString("reference", if (track == ExamTrack.BCS_PRELIM) "BCS Pattern" else "Bare Act").trim(),
                         explanationEn = o.optString("explanationEn", "").trim(),
                         explanationBn = o.optString("explanationBn", o.optString("explanationEn", "")).trim(),
-                        isCustom = true
+                        isCustom = true,
+                        track = track,
+                        bcsBatch = batchLabel
                     )
                 )
             }

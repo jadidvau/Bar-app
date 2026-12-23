@@ -34,6 +34,11 @@ enum class DifficultyLevel {
     HARD
 }
 
+enum class ExamTrack(val defaultNegativePenalty: Double) {
+    BAR_COUNCIL(0.25),
+    BCS_PRELIM(0.50)
+}
+
 enum class ResultFilter {
     ALL,
     WRONG,
@@ -63,7 +68,9 @@ data class McqQuestion(
     val reference: String,
     val explanationEn: String,
     val explanationBn: String,
-    val isCustom: Boolean = false
+    val isCustom: Boolean = false,
+    val track: ExamTrack = ExamTrack.BAR_COUNCIL,
+    val bcsBatch: String = ""
 )
 
 /**
@@ -83,14 +90,17 @@ data class ExamQuestionInstance(
 }
 
 data class ExamConfig(
+    val track: ExamTrack = ExamTrack.BAR_COUNCIL,
     val mode: ExamMode = ExamMode.FULL_ACT,
     val selectedActIds: Set<String> = setOf("cpc_1908"),
     val selectedTopics: Set<String> = emptySet(),
+    val selectedBcsBatches: Set<String> = emptySet(),
     val questionCount: Int = 20,
     val useAllUnseen: Boolean = false,
     val timerMinutes: Int = 15,
     val noTimer: Boolean = false,
     val negativeMarking: Boolean = true,
+    val negativePenalty: Double = 0.25,
     val useUnlimitedAi: Boolean = false,
     val aiDifficulty: DifficultyLevel = DifficultyLevel.MIXED,
     val aiSectionFocus: String = ""
@@ -152,7 +162,9 @@ data class ExamAttempt(
     val passed: Boolean,
     val timeTakenSeconds: Int,
     val records: List<AttemptQuestionRecord>,
-    val isRetakeWrongOnly: Boolean = false
+    val isRetakeWrongOnly: Boolean = false,
+    val track: ExamTrack = ExamTrack.BAR_COUNCIL,
+    val negativePenaltyPerWrong: Double = 0.25
 )
 
 data class ParsedMcqDraft(
@@ -170,5 +182,17 @@ data class ParsedMcqDraft(
 data class ShortagePrompt(
     val requested: Int,
     val available: Int,
-    val actIds: Set<String>
+    val actIds: Set<String>,
+    val track: ExamTrack = ExamTrack.BAR_COUNCIL
+)
+
+data class CloudSyncState(
+    val isSyncing: Boolean = false,
+    val statusText: String = "",
+    val addedCount: Int = 0,
+    val totalSynced: Int = 0,
+    val filesDone: Int = 0,
+    val filesTotal: Int = 0,
+    val lastSyncedAtMillis: Long = 0L,
+    val errorMessage: String? = null
 )
