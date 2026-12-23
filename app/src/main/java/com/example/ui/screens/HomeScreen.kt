@@ -148,6 +148,11 @@ private fun unitIcon(unitId: String): ImageVector = when (unitId) {
     "bank_gk" -> Icons.Rounded.AccountBalance
     "bank_ict" -> Icons.Rounded.Computer
     "bank_analytical" -> Icons.Rounded.Psychology
+    "psi_bangla" -> Icons.Rounded.Translate
+    "psi_english" -> Icons.Rounded.MenuBook
+    "psi_gk_math" -> Icons.Rounded.Calculate
+    "psi_psychology" -> Icons.Rounded.Psychology
+    "psi_law" -> Icons.Rounded.Shield
     else -> Icons.Rounded.VerifiedUser
 }
 
@@ -157,6 +162,7 @@ fun HomeScreen(
     state: PrepUiState,
     strings: UiStrings,
     onSelectTrack: (ExamTrack) -> Unit,
+    onOpenMoreJobs: () -> Unit,
     onStartFullMock: () -> Unit,
     onOpenExamsTab: () -> Unit,
     onOpenPdfTab: () -> Unit,
@@ -173,7 +179,9 @@ fun HomeScreen(
     val palette = LocalTrackPalette.current
     val isBcs = state.activeTrack == ExamTrack.BCS_PRELIM
     val isBank = state.activeTrack == ExamTrack.BANK_JOB
-    val activeUnits = BcsRegistry.unitsForTrack(state.activeTrack)
+    val isPoliceSi = state.activeTrack == ExamTrack.POLICE_SI
+    val isCustomJob = state.activeTrack == ExamTrack.CUSTOM_JOBS
+    val activeUnits = BcsRegistry.unitsForTrack(state.activeTrack, state.activeCustomJobTrack)
     val syncDateFmt = remember { SimpleDateFormat("dd MMM, hh:mm a", Locale.US) }
 
     Box(
@@ -187,15 +195,19 @@ fun HomeScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 108.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // 1. Sliding 3-Track Segmented Switcher (Spring Active Pill + Glow)
+            // 1. Horizontally Scrollable Track Switcher (Bar Council, BCS, Bank, Police SI, Custom, More Jobs +)
             item {
-                SlidingTrackSwitcher(
+                ScrollableTrackSwitcher(
                     activeTrack = state.activeTrack,
+                    activeCustomTrack = state.activeCustomJobTrack,
                     barSubtitle = "${state.barTotalUnseen}/${state.allQuestions.size} • -0.25",
                     bcsSubtitle = "${state.bcsTotalUnseen}/${state.bcsQuestions.size} • -0.50",
                     bankSubtitle = "${state.bankTotalUnseen}/${state.bankQuestions.size} • -0.25",
+                    policeSubtitle = "${state.policeSiTotalUnseen}/${state.policeSiQuestions.size} • -0.25",
+                    customSubtitle = "${state.customJobTotalUnseen}/${state.customJobQuestions.size}",
                     strings = strings,
-                    onSelectTrack = onSelectTrack
+                    onSelectTrack = onSelectTrack,
+                    onOpenMoreJobs = onOpenMoreJobs
                 )
             }
 
@@ -303,6 +315,14 @@ fun HomeScreen(
                                         if (strings.isBn) "বাংলাদেশ ব্যাংক ও\nসমন্বিত ব্যাংক প্রস্তুতি"
                                         else "Bangladesh Bank &\nCombined Job Prep"
                                     }
+                                    ExamTrack.POLICE_SI -> {
+                                        if (strings.isBn) "বাংলাদেশ পুলিশ\nএসআই (SI) প্রস্তুতি"
+                                        else "Bangladesh Police SI\nRecruitment Mastery"
+                                    }
+                                    ExamTrack.CUSTOM_JOBS -> {
+                                        if (strings.isBn) state.activeCustomJobTrack.nameBn
+                                        else state.activeCustomJobTrack.nameEn
+                                    }
                                     ExamTrack.BAR_COUNCIL -> {
                                         if (strings.isBn) "বাংলাদেশ বার কাউন্সিল\nMCQ প্রস্তুতি"
                                         else "Bangladesh Bar Council\nMCQ Mastery"
@@ -324,6 +344,17 @@ fun HomeScreen(
                                             "৬টি বিষয় • ${state.bankQuestions.size}টি প্রশ্ন • ভুল উত্তর -০.২৫"
                                         else "6 Subjects • ${state.bankQuestions.size} MCQs • -0.25 Penalty"
                                     }
+                                    ExamTrack.POLICE_SI -> {
+                                        if (strings.isBn)
+                                            "৫টি বিষয় • ${state.policeSiQuestions.size}টি দ্বিভাষিক প্রশ্ন • -০.২৫"
+                                        else "5 Subjects • ${state.policeSiQuestions.size} Bilingual MCQs • -0.25"
+                                    }
+                                    ExamTrack.CUSTOM_JOBS -> {
+                                        val j = state.activeCustomJobTrack
+                                        if (strings.isBn)
+                                            "${j.subjects.size}টি বিষয় • ${state.customJobQuestions.size}টি প্রশ্ন"
+                                        else "${j.subjects.size} Subjects • ${state.customJobQuestions.size} MCQs"
+                                    }
                                     ExamTrack.BAR_COUNCIL -> {
                                         if (strings.isBn)
                                             "৭টি মূল আইন • ${state.allQuestions.size}টি দ্বিভাষিক প্রশ্ন • -০.২৫"
@@ -333,6 +364,22 @@ fun HomeScreen(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = Color.White.copy(alpha = 0.86f)
                             )
+                            if (isPoliceSi) {
+                                Surface(
+                                    color = palette.accent.copy(alpha = 0.16f),
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.5f))
+                                ) {
+                                    Text(
+                                        text = if (strings.isBn)
+                                            "এসআই লিখিত/মনস্তত্ত্ব বিষয়গুলো MCQ ফরম্যাটে + মৌলিক পুলিশ আইন"
+                                        else "Core SI written/psychology topics in MCQ format + Police Law basics",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                    )
+                                }
+                            }
                             Spacer(modifier = Modifier.height(2.dp))
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
@@ -372,6 +419,8 @@ fun HomeScreen(
                                             text = when (state.activeTrack) {
                                                 ExamTrack.BCS_PRELIM -> if (strings.isBn) "২০০ নম্বরের বিসিএস মক" else "Start 200-Mark BCS Mock"
                                                 ExamTrack.BANK_JOB -> if (strings.isBn) "১০০ নম্বরের ব্যাংক মক" else "Start 100-Mark Bank Mock"
+                                                ExamTrack.POLICE_SI -> if (strings.isBn) "১০০ নম্বরের এসআই মক" else "Start 100-Mark SI Mock"
+                                                ExamTrack.CUSTOM_JOBS -> if (strings.isBn) "মক পরীক্ষা শুরু করুন" else "Start ${state.activeCustomJobTrack.shortEn} Mock"
                                                 ExamTrack.BAR_COUNCIL -> strings.startMockExam
                                             },
                                             style = MaterialTheme.typography.labelLarge,
@@ -466,7 +515,7 @@ fun HomeScreen(
             }
 
             // 5. Auto-Sync Cloud Question Bank Card (GitHub 10th–50th BCS)
-            if (!isBank) {
+            if (!isBank && !isPoliceSi && !isCustomJob) {
                 item {
                     val sync = state.cloudSync
                     GlassCard(
@@ -821,6 +870,8 @@ fun HomeScreen(
                         text = when (state.activeTrack) {
                             ExamTrack.BCS_PRELIM -> strings.bcsSubjectsTitle
                             ExamTrack.BANK_JOB -> strings.bankSubjectsTitle
+                            ExamTrack.POLICE_SI -> if (strings.isBn) "পুলিশ এসআইয়ের ৫টি বিষয়" else "5 Police SI Syllabus Subjects"
+                            ExamTrack.CUSTOM_JOBS -> if (strings.isBn) state.activeCustomJobTrack.nameBn else state.activeCustomJobTrack.nameEn
                             ExamTrack.BAR_COUNCIL -> strings.coreLawsTitle
                         },
                         style = MaterialTheme.typography.titleLarge,
@@ -862,146 +913,144 @@ fun HomeScreen(
 }
 
 @Composable
-private fun SlidingTrackSwitcher(
+private fun ScrollableTrackSwitcher(
     activeTrack: ExamTrack,
+    activeCustomTrack: com.example.model.CustomJobTrack,
     barSubtitle: String,
     bcsSubtitle: String,
     bankSubtitle: String,
+    policeSubtitle: String,
+    customSubtitle: String,
     strings: UiStrings,
-    onSelectTrack: (ExamTrack) -> Unit
+    onSelectTrack: (ExamTrack) -> Unit,
+    onOpenMoreJobs: () -> Unit
 ) {
     val palette = LocalTrackPalette.current
-    val tracks = listOf(
-        Triple(
-            ExamTrack.BAR_COUNCIL,
-            if (strings.isBn) "বার কাউন্সিল" else "Bar Council",
-            barSubtitle to Icons.Rounded.Gavel
-        ),
-        Triple(
-            ExamTrack.BCS_PRELIM,
-            if (strings.isBn) "বিসিএস" else "BCS Prelim",
-            bcsSubtitle to Icons.Rounded.School
-        ),
-        Triple(
-            ExamTrack.BANK_JOB,
-            strings.trackBankJob,
-            bankSubtitle to Icons.Rounded.AccountBalance
-        )
-    )
-    val selectedIndex = tracks.indexOfFirst { it.first == activeTrack }.coerceAtLeast(0)
+    val items = buildList {
+        add(TrackPillData(ExamTrack.BAR_COUNCIL, if (strings.isBn) "বার কাউন্সিল" else "Bar Council", barSubtitle, Icons.Rounded.Gavel, "track_bar_council_pill"))
+        add(TrackPillData(ExamTrack.BCS_PRELIM, if (strings.isBn) "বিসিএস" else "BCS Prelim", bcsSubtitle, Icons.Rounded.School, "track_bcs_prelim_pill"))
+        add(TrackPillData(ExamTrack.BANK_JOB, strings.trackBankJob, bankSubtitle, Icons.Rounded.AccountBalance, "track_bank_job_pill"))
+        add(TrackPillData(ExamTrack.POLICE_SI, if (strings.isBn) "পুলিশ এসআই" else "Police SI", policeSubtitle, Icons.Rounded.Shield, "track_police_si_pill"))
+        if (activeTrack == ExamTrack.CUSTOM_JOBS) {
+            add(
+                TrackPillData(
+                    ExamTrack.CUSTOM_JOBS,
+                    if (strings.isBn) activeCustomTrack.shortBn else activeCustomTrack.shortEn,
+                    customSubtitle,
+                    Icons.Rounded.VerifiedUser,
+                    "track_custom_active_pill"
+                )
+            )
+        }
+    }
 
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = palette.glassSurface,
-        border = BorderStroke(1.dp, if (palette.isDark) Color(0x1EFFFFFF) else Color(0xFFE2E8F0)),
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(70.dp)
-                .padding(4.dp)
-        ) {
-            val pillWidth = maxWidth / tracks.size
-            val pillOffset by animateDpAsState(
-                targetValue = pillWidth * selectedIndex,
-                animationSpec = spring(
-                    dampingRatio = 0.74f,
-                    stiffness = Spring.StiffnessMediumLow
-                ),
-                label = "trackSwitcherOffset"
+        items(items, key = { it.track.name }) { item ->
+            val selected = item.track == activeTrack
+            val bgColor by animateColorAsState(
+                targetValue = if (selected) palette.heroStart else palette.glassSurface,
+                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                label = "pillBg_${item.track.name}"
             )
-
-            // Sliding glowing active indicator
-            Box(
+            val borderColor by animateColorAsState(
+                targetValue = if (selected) palette.accent else if (palette.isDark) Color(0x22FFFFFF) else Color(0xFFDDE3EC),
+                animationSpec = tween(220),
+                label = "pillBorder_${item.track.name}"
+            )
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = bgColor,
+                border = BorderStroke(if (selected) 1.5.dp else 1.dp, borderColor),
+                shadowElevation = if (selected) 6.dp else 0.dp,
                 modifier = Modifier
-                    .offset(x = pillOffset)
-                    .width(pillWidth)
-                    .fillMaxHeight()
-                    .shadow(
-                        elevation = 6.dp,
-                        shape = RoundedCornerShape(14.dp),
-                        ambientColor = palette.accent.copy(alpha = 0.45f),
-                        spotColor = palette.accent.copy(alpha = 0.35f)
-                    )
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(palette.heroStart, palette.heroEnd)
-                        )
-                    )
+                    .height(64.dp)
+                    .widthIn(min = 108.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable { onSelectTrack(item.track) }
+                    .testTag(item.tag)
             ) {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = Color.Transparent,
-                    border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.75f)),
-                    modifier = Modifier.fillMaxSize()
-                ) {}
-            }
-
-            Row(modifier = Modifier.fillMaxSize()) {
-                tracks.forEach { (track, title, meta) ->
-                    val (subtitle, icon) = meta
-                    val selected = track == activeTrack
-                    val titleColor by animateColorAsState(
-                        targetValue = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
-                        animationSpec = tween(220),
-                        label = "trackTitle_${track.name}"
-                    )
-                    val iconColor by animateColorAsState(
-                        targetValue = if (selected) palette.accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                        animationSpec = tween(220),
-                        label = "trackIcon_${track.name}"
-                    )
-                    val tag = when (track) {
-                        ExamTrack.BAR_COUNCIL -> "track_bar_council_pill"
-                        ExamTrack.BCS_PRELIM -> "track_bcs_prelim_pill"
-                        ExamTrack.BANK_JOB -> "track_bank_job_pill"
-                    }
-
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = { onSelectTrack(track) }
-                            )
-                            .padding(horizontal = 4.dp)
-                            .testTag(tag),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally
+                Column(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Icon(
-                            imageVector = icon,
+                            imageVector = item.icon,
                             contentDescription = null,
-                            tint = iconColor,
-                            modifier = Modifier.size(16.dp)
+                            tint = if (selected) palette.accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(15.dp)
                         )
-                        Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = title,
+                            text = item.title,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
-                            color = titleColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                            color = if (selected) palette.accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1
                         )
                     }
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = item.subtitle,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                        color = if (selected) palette.accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+
+        // More Jobs + Hub pill
+        item(key = "more_jobs_plus") {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = palette.accentSoft,
+                border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.65f)),
+                modifier = Modifier
+                    .height(64.dp)
+                    .widthIn(min = 104.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable(onClick = onOpenMoreJobs)
+                    .testTag("track_more_jobs_plus_pill")
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = if (strings.isBn) "আরও চাকরি +" else "More Jobs +",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.accent,
+                        maxLines = 1
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = if (strings.isBn) "BJS • NSI • কাস্টম" else "BJS • NSI • Custom",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                        color = palette.accent.copy(alpha = 0.85f),
+                        maxLines = 1
+                    )
                 }
             }
         }
     }
 }
+
+private data class TrackPillData(
+    val track: ExamTrack,
+    val title: String,
+    val subtitle: String,
+    val icon: ImageVector,
+    val tag: String
+)
 
 @Composable
 private fun AnimatedStatBentoCard(

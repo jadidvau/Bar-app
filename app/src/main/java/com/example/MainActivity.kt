@@ -41,6 +41,7 @@ import com.example.ui.screens.ExamRunScreen
 import com.example.ui.screens.ExamsConfigScreen
 import com.example.ui.screens.HistoryScreen
 import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.MoreJobsHubScreen
 import com.example.ui.screens.PdfImportScreen
 import com.example.ui.theme.BarCouncilTheme
 import com.example.viewmodel.PrepViewModel
@@ -120,6 +121,17 @@ fun BarCouncilApp(viewModel: PrepViewModel) {
                         }
                     }
 
+                    ActiveScreen.MORE_JOBS -> {
+                        MoreJobsHubScreen(
+                            state = state,
+                            statsForTrack = viewModel::customJobStats,
+                            onSelectTrack = viewModel::selectCustomJobTrack,
+                            onCreateTrack = viewModel::createCustomJobTrack,
+                            onDeleteTrack = viewModel::deleteCustomJobTrack,
+                            onBack = viewModel::navigateBackToTabs
+                        )
+                    }
+
                     ActiveScreen.TABS -> {
                         AmbientTrackBackground {
                             Box(modifier = Modifier.fillMaxSize()) {
@@ -159,6 +171,7 @@ fun BarCouncilApp(viewModel: PrepViewModel) {
                                                     state = state,
                                                     strings = strings,
                                                     onSelectTrack = viewModel::selectTrack,
+                                                    onOpenMoreJobs = viewModel::openMoreJobsHub,
                                                     onStartFullMock = viewModel::quickStartFullMock,
                                                     onOpenExamsTab = { viewModel.selectTab(AppTab.EXAMS) },
                                                     onOpenPdfTab = { viewModel.selectTab(AppTab.PDF_IMPORT) },
@@ -177,10 +190,12 @@ fun BarCouncilApp(viewModel: PrepViewModel) {
                                                     state = state,
                                                     strings = strings,
                                                     onSelectTrack = viewModel::selectTrack,
+                                                    onOpenMoreJobs = viewModel::openMoreJobsHub,
                                                     onUpdateConfig = viewModel::updateExamConfig,
                                                     onStartExam = { viewModel.tryStartExam() },
                                                     onStartBcsOfficialMock = viewModel::quickStartBcsOfficialMock,
                                                     onStartBankOfficialMock = viewModel::quickStartBankOfficialMock,
+                                                    onStartPoliceSiOfficialMock = viewModel::quickStartPoliceSiOfficialMock,
                                                     onStartOfflineFallback = viewModel::startOfflineFallbackExam,
                                                     onAutoAddQuestions = { viewModel.autoFindAndAddQuestions() },
                                                     onSetAutoAddCount = viewModel::setAutoAddCount,
@@ -218,6 +233,9 @@ fun BarCouncilApp(viewModel: PrepViewModel) {
                                                     barCount = state.history.size,
                                                     bcsCount = state.bcsHistory.size,
                                                     bankCount = state.bankHistory.size,
+                                                    policeSiCount = state.policeSiHistory.size,
+                                                    customJobCount = state.customJobHistory.size,
+                                                    customJobLabel = if (strings.isBn) state.activeCustomJobTrack.shortBn else state.activeCustomJobTrack.shortEn,
                                                     strings = strings,
                                                     onSelectTrack = viewModel::setHistoryTrackFilter,
                                                     onOpenAttempt = viewModel::openAttemptReview,

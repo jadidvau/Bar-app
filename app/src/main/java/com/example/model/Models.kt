@@ -17,6 +17,7 @@ enum class AppTab {
 
 enum class ActiveScreen {
     TABS,
+    MORE_JOBS,
     EXAM_RUN,
     EXAM_RESULT
 }
@@ -37,8 +38,25 @@ enum class DifficultyLevel {
 enum class ExamTrack(val defaultNegativePenalty: Double) {
     BAR_COUNCIL(0.25),
     BCS_PRELIM(0.50),
-    BANK_JOB(0.25)
+    BANK_JOB(0.25),
+    POLICE_SI(0.25),
+    CUSTOM_JOBS(0.25)
 }
+
+data class CustomJobTrack(
+    val id: String,
+    val nameEn: String,
+    val nameBn: String,
+    val shortEn: String,
+    val shortBn: String,
+    val descriptionEn: String,
+    val descriptionBn: String,
+    val subjects: List<LawAct>,
+    val defaultQuestions: Int = 100,
+    val defaultTimerMins: Int = 60,
+    val negativePenalty: Double = 0.25,
+    val isTemplate: Boolean = true
+)
 
 enum class BankCategory(
     val id: String,

@@ -17,6 +17,9 @@ import com.example.data.QuestionBank
 import com.example.data.QuestionDeduplicator
 import com.example.data.bank.BankQuestionBank
 import com.example.data.bank.BankRegistry
+import com.example.data.jobs.MoreJobsRegistry
+import com.example.data.police_si.PoliceSiQuestionBank
+import com.example.data.police_si.PoliceSiRegistry
 import com.example.data.questions.BcsSeedQuestions
 import com.example.model.ActiveExamSession
 import com.example.model.ActiveScreen
@@ -25,12 +28,14 @@ import com.example.model.AppTab
 import com.example.model.AttemptQuestionRecord
 import com.example.model.BankCategory
 import com.example.model.CloudSyncState
+import com.example.model.CustomJobTrack
 import com.example.model.DifficultyLevel
 import com.example.model.ExamAttempt
 import com.example.model.ExamConfig
 import com.example.model.ExamMode
 import com.example.model.ExamQuestionInstance
 import com.example.model.ExamTrack
+import com.example.model.LawAct
 import com.example.model.McqQuestion
 import com.example.model.ParsedMcqDraft
 import com.example.model.ResultFilter
@@ -68,6 +73,18 @@ data class PrepUiState(
     val bankSeenQuestionIds: Set<String> = emptySet(),
     val bankSeenFingerprints: Set<String> = emptySet(),
     val bankHistory: List<ExamAttempt> = emptyList(),
+    // Bangladesh Police SI Track (5 Subjects, 110 Bilingual Starter MCQs)
+    val policeSiQuestions: List<McqQuestion> = PoliceSiQuestionBank.starterQuestions,
+    val policeSiSeenQuestionIds: Set<String> = emptySet(),
+    val policeSiSeenFingerprints: Set<String> = emptySet(),
+    val policeSiHistory: List<ExamAttempt> = emptyList(),
+    // Extensible More Jobs Hub (5 Templates + User-Created Tracks)
+    val customJobTracks: List<CustomJobTrack> = MoreJobsRegistry.templateTracks,
+    val activeCustomJobId: String = MoreJobsRegistry.templateTracks.first().id,
+    val customJobQuestions: List<McqQuestion> = emptyList(),
+    val customJobSeenQuestionIds: Set<String> = emptySet(),
+    val customJobSeenFingerprints: Set<String> = emptySet(),
+    val customJobHistory: List<ExamAttempt> = emptyList(),
     val historyTrackFilter: ExamTrack = ExamTrack.BAR_COUNCIL,
     // Auto-Sync & AI Auto-Add
     val cloudSync: CloudSyncState = CloudSyncState(),
@@ -109,30 +126,42 @@ data class PrepUiState(
     val customQuestionCount: Int get() = allQuestions.count { it.isCustom }
     val bcsSyncedQuestionCount: Int get() = bcsQuestions.count { it.isCustom }
     val bankCustomQuestionCount: Int get() = bankQuestions.count { it.isCustom }
+    val policeSiCustomQuestionCount: Int get() = policeSiQuestions.count { it.isCustom }
     val hasGeminiKey: Boolean get() = geminiApiKey.isNotBlank()
+    val activeCustomJobTrack: CustomJobTrack
+        get() = customJobTracks.firstOrNull { it.id == activeCustomJobId }
+            ?: MoreJobsRegistry.templateTracks.first()
 
     fun questionsForTrack(track: ExamTrack): List<McqQuestion> = when (track) {
         ExamTrack.BAR_COUNCIL -> allQuestions
         ExamTrack.BCS_PRELIM -> bcsQuestions
         ExamTrack.BANK_JOB -> bankQuestions
+        ExamTrack.POLICE_SI -> policeSiQuestions
+        ExamTrack.CUSTOM_JOBS -> customJobQuestions
     }
 
     fun seenIdsForTrack(track: ExamTrack): Set<String> = when (track) {
         ExamTrack.BAR_COUNCIL -> seenQuestionIds
         ExamTrack.BCS_PRELIM -> bcsSeenQuestionIds
         ExamTrack.BANK_JOB -> bankSeenQuestionIds
+        ExamTrack.POLICE_SI -> policeSiSeenQuestionIds
+        ExamTrack.CUSTOM_JOBS -> customJobSeenQuestionIds
     }
 
     fun seenFpsForTrack(track: ExamTrack): Set<String> = when (track) {
         ExamTrack.BAR_COUNCIL -> seenFingerprints
         ExamTrack.BCS_PRELIM -> bcsSeenFingerprints
         ExamTrack.BANK_JOB -> bankSeenFingerprints
+        ExamTrack.POLICE_SI -> policeSiSeenFingerprints
+        ExamTrack.CUSTOM_JOBS -> customJobSeenFingerprints
     }
 
     fun historyForTrack(track: ExamTrack): List<ExamAttempt> = when (track) {
         ExamTrack.BAR_COUNCIL -> history
         ExamTrack.BCS_PRELIM -> bcsHistory
         ExamTrack.BANK_JOB -> bankHistory
+        ExamTrack.POLICE_SI -> policeSiHistory
+        ExamTrack.CUSTOM_JOBS -> customJobHistory
     }
 
     val activeQuestions: List<McqQuestion> get() = questionsForTrack(activeTrack)
@@ -185,6 +214,8 @@ data class PrepUiState(
     val barTotalUnseen: Int get() = allQuestions.count { it.id !in seenQuestionIds }
     val bcsTotalUnseen: Int get() = bcsQuestions.count { it.id !in bcsSeenQuestionIds }
     val bankTotalUnseen: Int get() = bankQuestions.count { it.id !in bankSeenQuestionIds }
+    val policeSiTotalUnseen: Int get() = policeSiQuestions.count { it.id !in policeSiSeenQuestionIds }
+    val customJobTotalUnseen: Int get() = customJobQuestions.count { it.id !in customJobSeenQuestionIds }
 
     fun bankCategoryUnseenCount(categoryId: String): Int =
         bankQuestions.count { it.bankCategory == categoryId && it.id !in bankSeenQuestionIds }
@@ -208,6 +239,11 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
             val seenFps = storage.loadSeenFingerprints()
             val apiKey = storage.loadGeminiApiKey()
             val snapshot = withContext(Dispatchers.IO) {
+                val userJobs = storage.loadCustomJobTracks()
+                val allJobs = MoreJobsRegistry.allTracks(userJobs)
+                val activeJobId = storage.loadActiveCustomJobId().takeIf { id -> allJobs.any { it.id == id } }
+                    ?: allJobs.first().id
+                val activeJob = allJobs.firstOrNull { it.id == activeJobId }
                 LoadSnapshot(
                     custom = storage.loadCustomQuestions(),
                     history = storage.loadHistory(),
@@ -220,12 +256,23 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
                     bankSaved = storage.loadBankQuestions(),
                     bankSeen = storage.loadBankSeenQuestions(),
                     bankSeenFps = storage.loadBankSeenFingerprints(),
-                    bankHist = storage.loadBankHistory()
+                    bankHist = storage.loadBankHistory(),
+                    policeSaved = storage.loadPoliceSiQuestions(),
+                    policeSeen = storage.loadPoliceSiSeenQuestions(),
+                    policeSeenFps = storage.loadPoliceSiSeenFingerprints(),
+                    policeHist = storage.loadPoliceSiHistory(),
+                    allJobs = allJobs,
+                    activeJobId = activeJobId,
+                    jobSaved = storage.loadCustomJobQuestions(activeJobId, activeJob),
+                    jobSeen = storage.loadCustomJobSeenQuestions(activeJobId),
+                    jobSeenFps = storage.loadCustomJobSeenFingerprints(activeJobId),
+                    jobHist = storage.loadCustomJobHistory(activeJobId)
                 )
             }
 
             val mergedBcs = mergeUniqueById(BcsSeedQuestions.questions, snapshot.bcsSaved)
             val mergedBank = mergeUniqueById(BankQuestionBank.builtInQuestions, snapshot.bankSaved)
+            val mergedPolice = mergeUniqueById(PoliceSiQuestionBank.starterQuestions, snapshot.policeSaved)
             _uiState.update {
                 it.copy(
                     darkMode = dark,
@@ -243,6 +290,16 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
                     bankSeenQuestionIds = snapshot.bankSeen,
                     bankSeenFingerprints = snapshot.bankSeenFps,
                     bankHistory = snapshot.bankHist,
+                    policeSiQuestions = mergedPolice,
+                    policeSiSeenQuestionIds = snapshot.policeSeen,
+                    policeSiSeenFingerprints = snapshot.policeSeenFps,
+                    policeSiHistory = snapshot.policeHist,
+                    customJobTracks = snapshot.allJobs,
+                    activeCustomJobId = snapshot.activeJobId,
+                    customJobQuestions = snapshot.jobSaved,
+                    customJobSeenQuestionIds = snapshot.jobSeen,
+                    customJobSeenFingerprints = snapshot.jobSeenFps,
+                    customJobHistory = snapshot.jobHist,
                     pdfRawText = snapshot.lastPdf,
                     cloudSync = it.cloudSync.copy(
                         totalSynced = snapshot.bcsSaved.size,
@@ -270,7 +327,17 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
         val bankSaved: List<McqQuestion>,
         val bankSeen: Set<String>,
         val bankSeenFps: Set<String>,
-        val bankHist: List<ExamAttempt>
+        val bankHist: List<ExamAttempt>,
+        val policeSaved: List<McqQuestion>,
+        val policeSeen: Set<String>,
+        val policeSeenFps: Set<String>,
+        val policeHist: List<ExamAttempt>,
+        val allJobs: List<CustomJobTrack>,
+        val activeJobId: String,
+        val jobSaved: List<McqQuestion>,
+        val jobSeen: Set<String>,
+        val jobSeenFps: Set<String>,
+        val jobHist: List<ExamAttempt>
     )
 
     private fun mergeUniqueById(base: List<McqQuestion>, extra: List<McqQuestion>): List<McqQuestion> {
@@ -364,22 +431,158 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(historyTrackFilter = track) }
     }
 
+    fun openMoreJobsHub() {
+        _uiState.update { it.copy(activeScreen = ActiveScreen.MORE_JOBS) }
+    }
+
+    fun selectCustomJobTrack(trackId: String) {
+        val state = _uiState.value
+        val job = state.customJobTracks.firstOrNull { it.id == trackId } ?: return
+        storage.saveActiveCustomJobId(trackId)
+        viewModelScope.launch {
+            val (qs, seen, fps, hist) = withContext(Dispatchers.IO) {
+                Quad(
+                    storage.loadCustomJobQuestions(trackId, job),
+                    storage.loadCustomJobSeenQuestions(trackId),
+                    storage.loadCustomJobSeenFingerprints(trackId),
+                    storage.loadCustomJobHistory(trackId)
+                )
+            }
+            val unitIds = job.subjects.map { it.id }.toSet()
+            _uiState.update { s ->
+                s.copy(
+                    activeCustomJobId = trackId,
+                    activeTrack = ExamTrack.CUSTOM_JOBS,
+                    activeScreen = ActiveScreen.TABS,
+                    currentTab = AppTab.HOME,
+                    historyTrackFilter = ExamTrack.CUSTOM_JOBS,
+                    customJobQuestions = qs,
+                    customJobSeenQuestionIds = seen,
+                    customJobSeenFingerprints = fps,
+                    customJobHistory = hist,
+                    autoAddTargetId = "ALL",
+                    autoAddError = null,
+                    autoAddMissingKey = false,
+                    examConfig = ExamConfig(
+                        track = ExamTrack.CUSTOM_JOBS,
+                        mode = ExamMode.MULTI_ACT,
+                        selectedActIds = unitIds,
+                        questionCount = minOf(job.defaultQuestions, qs.size.coerceAtLeast(20)),
+                        timerMinutes = job.defaultTimerMins,
+                        negativeMarking = job.negativePenalty > 0.0,
+                        negativePenalty = job.negativePenalty
+                    ),
+                    pdfTargetTrack = ExamTrack.CUSTOM_JOBS,
+                    pdfTargetActId = job.subjects.firstOrNull()?.id ?: "general",
+                    statusMessage = if (s.language.isBangla) "${job.nameBn} ট্র্যাক সক্রিয় করা হয়েছে"
+                    else "Switched to ${job.nameEn}"
+                )
+            }
+        }
+    }
+
+    private data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
+
+    fun createCustomJobTrack(name: String, subjectsCsv: String, negativePenalty: Double) {
+        val cleanName = name.trim()
+        if (cleanName.isEmpty()) return
+        val slug = cleanName.lowercase().replace(Regex("""[^a-z0-9]+"""), "_").trim('_').take(18).ifBlank { "exam" }
+        val trackId = "user_${slug}_${UUID.randomUUID().toString().take(4)}"
+        val rawSubjects = subjectsCsv.split(",", "\n")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .ifEmpty { listOf("Bangla", "English", "Math", "General Knowledge") }
+        val weight = (100 / rawSubjects.size).coerceAtLeast(5)
+        val subjects = rawSubjects.mapIndexed { idx, sName ->
+            LawAct(
+                id = "${trackId}_s${idx + 1}",
+                shortCode = sName.take(12),
+                nameEn = sName,
+                nameBn = sName,
+                year = 0,
+                marksWeight = weight
+            )
+        }
+        val newTrack = CustomJobTrack(
+            id = trackId,
+            nameEn = cleanName,
+            nameBn = cleanName,
+            shortEn = cleanName.take(12),
+            shortBn = cleanName.take(12),
+            descriptionEn = "Custom Exam Track • ${subjects.size} Subjects",
+            descriptionBn = "কাস্টম পরীক্ষার ট্র্যাক • ${subjects.size}টি বিষয়",
+            subjects = subjects,
+            defaultQuestions = 50,
+            defaultTimerMins = 40,
+            negativePenalty = negativePenalty,
+            isTemplate = false
+        )
+        val updated = _uiState.value.customJobTracks + newTrack
+        viewModelScope.launch(Dispatchers.IO) { storage.saveCustomJobTracks(updated) }
+        _uiState.update { it.copy(customJobTracks = updated) }
+        selectCustomJobTrack(trackId)
+    }
+
+    fun deleteCustomJobTrack(trackId: String) {
+        val state = _uiState.value
+        val target = state.customJobTracks.firstOrNull { it.id == trackId } ?: return
+        if (target.isTemplate) return
+        val updated = state.customJobTracks.filterNot { it.id == trackId }
+        viewModelScope.launch(Dispatchers.IO) {
+            storage.saveCustomJobTracks(updated)
+            storage.deleteCustomJobFiles(trackId)
+        }
+        val nextActiveId = if (state.activeCustomJobId == trackId) updated.first().id else state.activeCustomJobId
+        _uiState.update {
+            it.copy(
+                customJobTracks = updated,
+                activeCustomJobId = nextActiveId,
+                activeTrack = if (it.activeCustomJobId == trackId && it.activeTrack == ExamTrack.CUSTOM_JOBS) ExamTrack.BAR_COUNCIL else it.activeTrack,
+                statusMessage = if (it.language.isBangla) "${target.nameBn} মুছে ফেলা হয়েছে"
+                else "Deleted custom track: ${target.nameEn}"
+            )
+        }
+    }
+
+    fun customJobStats(trackId: String): Pair<Int, Int> {
+        val qs = storage.loadCustomJobQuestions(trackId, _uiState.value.customJobTracks.firstOrNull { it.id == trackId })
+        val seen = storage.loadCustomJobSeenQuestions(trackId)
+        val unseen = qs.count { it.id !in seen }
+        return qs.size to unseen
+    }
+
     fun selectTrack(track: ExamTrack) {
+        if (track == ExamTrack.CUSTOM_JOBS && _uiState.value.activeTrack != ExamTrack.CUSTOM_JOBS) {
+            selectCustomJobTrack(_uiState.value.activeCustomJobId)
+            return
+        }
         if (_uiState.value.activeTrack == track) return
+        val activeCustom = _uiState.value.activeCustomJobTrack
         val defaultUnitIds = when (track) {
             ExamTrack.BAR_COUNCIL -> ActsRegistry.allActs.map { it.id }.toSet()
             ExamTrack.BCS_PRELIM -> BcsRegistry.allSubjectIds
             ExamTrack.BANK_JOB -> BankRegistry.allSubjectIds
+            ExamTrack.POLICE_SI -> PoliceSiRegistry.allSubjectIds
+            ExamTrack.CUSTOM_JOBS -> activeCustom.subjects.map { it.id }.toSet()
         }
         val defaultQuestionCount = when (track) {
             ExamTrack.BAR_COUNCIL -> 20
             ExamTrack.BCS_PRELIM -> 50
             ExamTrack.BANK_JOB -> 100
+            ExamTrack.POLICE_SI -> 100
+            ExamTrack.CUSTOM_JOBS -> activeCustom.defaultQuestions
         }
         val defaultTimerMins = when (track) {
             ExamTrack.BAR_COUNCIL -> 15
             ExamTrack.BCS_PRELIM -> 30
             ExamTrack.BANK_JOB -> 60
+            ExamTrack.POLICE_SI -> 60
+            ExamTrack.CUSTOM_JOBS -> activeCustom.defaultTimerMins
+        }
+        val penalty = when (track) {
+            ExamTrack.CUSTOM_JOBS -> activeCustom.negativePenalty
+            else -> track.defaultNegativePenalty
         }
         _uiState.update { state ->
             state.copy(
@@ -400,13 +603,15 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
                     selectedBankCategories = emptySet(),
                     questionCount = defaultQuestionCount,
                     timerMinutes = defaultTimerMins,
-                    negativeMarking = true,
-                    negativePenalty = track.defaultNegativePenalty,
+                    negativeMarking = penalty > 0.0,
+                    negativePenalty = penalty,
                     useUnlimitedAi = false
                 ),
-                pdfTargetTrack = if (track == ExamTrack.BANK_JOB) ExamTrack.BANK_JOB else state.pdfTargetTrack,
+                pdfTargetTrack = if (track == ExamTrack.BCS_PRELIM) state.pdfTargetTrack else track,
                 pdfTargetActId = when (track) {
                     ExamTrack.BANK_JOB -> "bank_gk"
+                    ExamTrack.POLICE_SI -> "psi_law"
+                    ExamTrack.CUSTOM_JOBS -> activeCustom.subjects.firstOrNull()?.id ?: "general"
                     ExamTrack.BAR_COUNCIL -> if (state.pdfTargetActId in ActsRegistry.allActs.map { it.id }) state.pdfTargetActId else "cpc_1908"
                     ExamTrack.BCS_PRELIM -> state.pdfTargetActId
                 }
@@ -550,6 +755,8 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
             when (track) {
                 ExamTrack.BCS_PRELIM -> BcsRegistry.allSubjectIds
                 ExamTrack.BANK_JOB -> BankRegistry.allSubjectIds
+                ExamTrack.POLICE_SI -> PoliceSiRegistry.allSubjectIds
+                ExamTrack.CUSTOM_JOBS -> state.activeCustomJobTrack.subjects.map { it.id }.toSet()
                 ExamTrack.BAR_COUNCIL -> ActsRegistry.allActs.map { it.id }.toSet()
             }
         } else {
@@ -561,17 +768,21 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
                 when (track) {
                     ExamTrack.BCS_PRELIM -> "সব ১০টি বিসিএস বিষয়"
                     ExamTrack.BANK_JOB -> "সব ৬টি ব্যাংক বিষয়"
+                    ExamTrack.POLICE_SI -> "সব ৫টি পুলিশ এসআই বিষয়"
+                    ExamTrack.CUSTOM_JOBS -> state.activeCustomJobTrack.shortBn
                     ExamTrack.BAR_COUNCIL -> "সব ৭টি মূল আইন"
                 }
             } else {
                 when (track) {
                     ExamTrack.BCS_PRELIM -> "All 10 BCS Subjects"
                     ExamTrack.BANK_JOB -> "All 6 Bank Subjects"
+                    ExamTrack.POLICE_SI -> "All 5 Police SI Subjects"
+                    ExamTrack.CUSTOM_JOBS -> state.activeCustomJobTrack.shortEn
                     ExamTrack.BAR_COUNCIL -> "All 7 Core Acts"
                 }
             }
         } else {
-            val unit = BcsRegistry.findUnitAnywhere(targetId)
+            val unit = BcsRegistry.findUnitAnywhere(targetId, state.customJobTracks)
             if (state.language.isBangla) unit?.nameBn ?: targetId else unit?.shortCode ?: targetId
         }
 
@@ -592,6 +803,7 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
             val existing = state.questionsForTrack(track)
             val avoidSummaries = buildAvoidSummaries(existing, state.seenIdsForTrack(track), targetIds)
             val bankCat = if (track == ExamTrack.BANK_JOB) state.autoAddBankCategory else ""
+            val customJob = if (track == ExamTrack.CUSTOM_JOBS) state.activeCustomJobTrack else null
             val result = GeminiMcqGenerator.generateAutoAddQuestions(
                 apiKey = state.geminiApiKey,
                 track = track,
@@ -602,6 +814,7 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
                 language = state.language,
                 avoidSummaries = avoidSummaries,
                 bankCategory = bankCat,
+                customTrack = customJob,
                 onBatchProgress = { done, total ->
                     _uiState.update { s ->
                         s.copy(
@@ -672,6 +885,34 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
                             }
                         }
 
+                        ExamTrack.POLICE_SI -> {
+                            persistPoliceSiQuestions(uniqueNew, announce = false)
+                            _uiState.update {
+                                it.copy(
+                                    autoAddGenerating = false,
+                                    autoAddStatusText = "",
+                                    shortagePrompt = null,
+                                    statusMessage = if (it.language.isBangla)
+                                        "${uniqueNew.size}টি নতুন পুলিশ এসআই প্রশ্ন যুক্ত ও সংরক্ষিত হয়েছে!"
+                                    else "Auto-added ${uniqueNew.size} unique Police SI questions offline!"
+                                )
+                            }
+                        }
+
+                        ExamTrack.CUSTOM_JOBS -> {
+                            persistCustomJobQuestions(freshState.activeCustomJobId, uniqueNew, announce = false)
+                            _uiState.update {
+                                it.copy(
+                                    autoAddGenerating = false,
+                                    autoAddStatusText = "",
+                                    shortagePrompt = null,
+                                    statusMessage = if (it.language.isBangla)
+                                        "${uniqueNew.size}টি নতুন প্রশ্ন ${freshState.activeCustomJobTrack.shortBn}-এ যুক্ত হয়েছে!"
+                                    else "Auto-added ${uniqueNew.size} unique MCQs to ${freshState.activeCustomJobTrack.shortEn}!"
+                                )
+                            }
+                        }
+
                         ExamTrack.BAR_COUNCIL -> {
                             persistCustomQuestions(uniqueNew, announce = false)
                             _uiState.update {
@@ -737,6 +978,22 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
         when (_uiState.value.activeTrack) {
             ExamTrack.BCS_PRELIM -> quickStartBcsOfficialMock()
             ExamTrack.BANK_JOB -> quickStartBankOfficialMock()
+            ExamTrack.POLICE_SI -> quickStartPoliceSiOfficialMock()
+            ExamTrack.CUSTOM_JOBS -> {
+                val job = _uiState.value.activeCustomJobTrack
+                val unseen = _uiState.value.customJobTotalUnseen
+                val cfg = ExamConfig(
+                    track = ExamTrack.CUSTOM_JOBS,
+                    mode = ExamMode.MULTI_ACT,
+                    selectedActIds = job.subjects.map { it.id }.toSet(),
+                    questionCount = if (unseen in 1 until job.defaultQuestions) unseen else job.defaultQuestions,
+                    timerMinutes = job.defaultTimerMins,
+                    negativeMarking = job.negativePenalty > 0.0,
+                    negativePenalty = job.negativePenalty
+                )
+                _uiState.update { it.copy(examConfig = cfg) }
+                tryStartExam(cfg)
+            }
             ExamTrack.BAR_COUNCIL -> {
                 val allIds = ActsRegistry.allActs.map { it.id }.toSet()
                 val cfg = ExamConfig(
@@ -756,6 +1013,62 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
                 tryStartExam(cfg)
             }
         }
+    }
+
+    /**
+     * Official 100-Mark / 60-Min Police SI Mock (toggleable -0.25 negative marking).
+     */
+    fun quickStartPoliceSiOfficialMock() {
+        val state = _uiState.value
+        val unseenPool = state.policeSiQuestions.filter { it.id !in state.policeSiSeenQuestionIds }
+        val cfg = ExamConfig(
+            track = ExamTrack.POLICE_SI,
+            mode = ExamMode.MULTI_ACT,
+            selectedActIds = PoliceSiRegistry.allSubjectIds,
+            questionCount = 100,
+            useAllUnseen = false,
+            timerMinutes = 60,
+            noTimer = false,
+            negativeMarking = true,
+            negativePenalty = 0.25,
+            useUnlimitedAi = false
+        )
+        _uiState.update { it.copy(activeTrack = ExamTrack.POLICE_SI, examConfig = cfg) }
+
+        if (unseenPool.isEmpty()) {
+            _uiState.update {
+                it.copy(
+                    shortagePrompt = ShortagePrompt(
+                        requested = 100,
+                        available = 0,
+                        actIds = PoliceSiRegistry.allSubjectIds,
+                        track = ExamTrack.POLICE_SI
+                    )
+                )
+            }
+            return
+        }
+
+        val picked = mutableListOf<McqQuestion>()
+        val usedIds = mutableSetOf<String>()
+        val bySubject = unseenPool.groupBy { it.actId }
+        PoliceSiRegistry.mockDistribution.forEach { (subjectId, quota) ->
+            bySubject[subjectId].orEmpty().shuffled().take(quota).forEach { q ->
+                if (usedIds.add(q.id)) picked.add(q)
+            }
+        }
+        val targetSize = minOf(100, unseenPool.size)
+        if (picked.size < targetSize) {
+            unseenPool.filter { it.id !in usedIds }.shuffled().take(targetSize - picked.size).forEach {
+                if (usedIds.add(it.id)) picked.add(it)
+            }
+        }
+        launchExamSession(
+            picked,
+            cfg,
+            isRetake = false,
+            customTitle = "Official 100-Mark Police SI Mock" to "পূর্ণাঙ্গ ১০০-নম্বর পুলিশ এসআই মক"
+        )
     }
 
     fun quickStartBcsOfficialMock() {
@@ -896,7 +1209,7 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
         val state = _uiState.value
         val count = cfg.questionCount.coerceIn(1, 30)
         val unitLabel = if (cfg.selectedActIds.size == 1) {
-            val unit = BcsRegistry.findUnitAnywhere(cfg.selectedActIds.first())
+            val unit = BcsRegistry.findUnitAnywhere(cfg.selectedActIds.first(), state.customJobTracks)
             if (state.language.isBangla) unit?.nameBn ?: "বিষয়" else unit?.shortCode ?: "Topic"
         } else {
             if (state.language.isBangla) "${cfg.selectedActIds.size}টি বিষয়" else "${cfg.selectedActIds.size} Units"
@@ -943,7 +1256,8 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
                 language = state.language,
                 avoidSummaries = avoidSummaries,
                 track = cfg.track,
-                bankCategory = bankCat
+                bankCategory = bankCat,
+                customTrack = if (cfg.track == ExamTrack.CUSTOM_JOBS) state.activeCustomJobTrack else null
             )) {
                 is AiGenResult.Success -> {
                     val freshState = _uiState.value
@@ -978,6 +1292,8 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
                             }
                         }
                         ExamTrack.BANK_JOB -> persistBankQuestions(uniqueNew, announce = false)
+                        ExamTrack.POLICE_SI -> persistPoliceSiQuestions(uniqueNew, announce = false)
+                        ExamTrack.CUSTOM_JOBS -> persistCustomJobQuestions(freshState.activeCustomJobId, uniqueNew, announce = false)
                         ExamTrack.BAR_COUNCIL -> persistCustomQuestions(uniqueNew, announce = false)
                     }
 
@@ -1079,6 +1395,10 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
                 "Fresh AI BCS Exam (${selectedQuestions.size})" to "নতুন AI বিসিএস পরীক্ষা (${selectedQuestions.size})"
             cfg.useUnlimitedAi && cfg.track == ExamTrack.BANK_JOB ->
                 "Fresh AI Bank Exam (${selectedQuestions.size})" to "নতুন AI ব্যাংক পরীক্ষা (${selectedQuestions.size})"
+            cfg.useUnlimitedAi && cfg.track == ExamTrack.POLICE_SI ->
+                "Fresh AI Police SI Exam (${selectedQuestions.size})" to "নতুন AI পুলিশ এসআই পরীক্ষা (${selectedQuestions.size})"
+            cfg.useUnlimitedAi && cfg.track == ExamTrack.CUSTOM_JOBS ->
+                "Fresh AI ${_uiState.value.activeCustomJobTrack.shortEn} Exam" to "নতুন AI ${_uiState.value.activeCustomJobTrack.shortBn} পরীক্ষা"
             cfg.useUnlimitedAi ->
                 "Fresh AI Bare Act Exam (${selectedQuestions.size})" to "নতুন AI মূল আইন পরীক্ষা (${selectedQuestions.size})"
             cfg.track == ExamTrack.BCS_PRELIM && cfg.mode == ExamMode.MULTI_ACT && cfg.selectedActIds.size == BcsRegistry.allSubjects.size ->
@@ -1092,6 +1412,16 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
             cfg.track == ExamTrack.BANK_JOB -> {
                 val subj = BankRegistry.findById(cfg.selectedActIds.firstOrNull() ?: "")
                 (subj?.nameEn ?: "Bank Job Practice") to (subj?.nameBn ?: "ব্যাংক জব অনুশীলন")
+            }
+            cfg.track == ExamTrack.POLICE_SI && cfg.mode == ExamMode.MULTI_ACT && cfg.selectedActIds.size == PoliceSiRegistry.allSubjects.size ->
+                "Police SI Mock (${selectedQuestions.size})" to "পুলিশ এসআই মক (${selectedQuestions.size})"
+            cfg.track == ExamTrack.POLICE_SI -> {
+                val subj = PoliceSiRegistry.findById(cfg.selectedActIds.firstOrNull() ?: "")
+                (subj?.nameEn ?: "Police SI Practice") to (subj?.nameBn ?: "পুলিশ এসআই অনুশীলন")
+            }
+            cfg.track == ExamTrack.CUSTOM_JOBS -> {
+                val job = _uiState.value.activeCustomJobTrack
+                "${job.nameEn} (${selectedQuestions.size})" to "${job.nameBn} (${selectedQuestions.size})"
             }
             cfg.mode == ExamMode.MULTI_ACT && cfg.selectedActIds.size == ActsRegistry.allActs.size ->
                 "Full 7-Law Mock Exam" to "পূর্ণাঙ্গ ৭-আইন মক পরীক্ষা"
@@ -1316,6 +1646,65 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
 
+            ExamTrack.POLICE_SI -> {
+                val (updatedSeen, updatedFps) = if (session.isRetakeWrongOnly) {
+                    state.policeSiSeenQuestionIds to state.policeSiSeenFingerprints
+                } else {
+                    val newSeen = state.policeSiSeenQuestionIds + records.map { it.questionId }
+                    val newFps = state.policeSiSeenFingerprints + records.map { QuestionDeduplicator.fingerprint(it.questionEn) }
+                    viewModelScope.launch(Dispatchers.IO) {
+                        storage.savePoliceSiSeenQuestions(newSeen)
+                        storage.savePoliceSiSeenFingerprints(newFps)
+                    }
+                    newSeen to newFps
+                }
+                val updatedHistory = listOf(attempt) + state.policeSiHistory
+                viewModelScope.launch(Dispatchers.IO) { storage.savePoliceSiHistory(updatedHistory) }
+                _uiState.update {
+                    it.copy(
+                        policeSiSeenQuestionIds = updatedSeen,
+                        policeSiSeenFingerprints = updatedFps,
+                        policeSiHistory = updatedHistory,
+                        activeSession = null,
+                        activeResult = attempt,
+                        resultFilter = ResultFilter.ALL,
+                        activeScreen = ActiveScreen.EXAM_RESULT,
+                        showSubmitConfirm = false,
+                        showNavigator = false
+                    )
+                }
+            }
+
+            ExamTrack.CUSTOM_JOBS -> {
+                val trackId = state.activeCustomJobId
+                val (updatedSeen, updatedFps) = if (session.isRetakeWrongOnly) {
+                    state.customJobSeenQuestionIds to state.customJobSeenFingerprints
+                } else {
+                    val newSeen = state.customJobSeenQuestionIds + records.map { it.questionId }
+                    val newFps = state.customJobSeenFingerprints + records.map { QuestionDeduplicator.fingerprint(it.questionEn) }
+                    viewModelScope.launch(Dispatchers.IO) {
+                        storage.saveCustomJobSeenQuestions(trackId, newSeen)
+                        storage.saveCustomJobSeenFingerprints(trackId, newFps)
+                    }
+                    newSeen to newFps
+                }
+                val updatedHistory = listOf(attempt) + state.customJobHistory
+                viewModelScope.launch(Dispatchers.IO) { storage.saveCustomJobHistory(trackId, updatedHistory) }
+                _uiState.update {
+                    it.copy(
+                        customJobSeenQuestionIds = updatedSeen,
+                        customJobSeenFingerprints = updatedFps,
+                        customJobHistory = updatedHistory,
+                        activeSession = null,
+                        activeResult = attempt,
+                        resultFilter = ResultFilter.ALL,
+                        activeScreen = ActiveScreen.EXAM_RESULT,
+                        showSubmitConfirm = false,
+                        showNavigator = false
+                    )
+                }
+            }
+
             ExamTrack.BAR_COUNCIL -> {
                 val (updatedSeen, updatedFps) = if (session.isRetakeWrongOnly) {
                     state.seenQuestionIds to state.seenFingerprints
@@ -1405,6 +1794,17 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
                 viewModelScope.launch(Dispatchers.IO) { storage.saveBankHistory(updated) }
                 _uiState.update { it.copy(bankHistory = updated) }
             }
+            ExamTrack.POLICE_SI -> {
+                val updated = _uiState.value.policeSiHistory.filterNot { it.id == attemptId }
+                viewModelScope.launch(Dispatchers.IO) { storage.savePoliceSiHistory(updated) }
+                _uiState.update { it.copy(policeSiHistory = updated) }
+            }
+            ExamTrack.CUSTOM_JOBS -> {
+                val tid = _uiState.value.activeCustomJobId
+                val updated = _uiState.value.customJobHistory.filterNot { it.id == attemptId }
+                viewModelScope.launch(Dispatchers.IO) { storage.saveCustomJobHistory(tid, updated) }
+                _uiState.update { it.copy(customJobHistory = updated) }
+            }
             ExamTrack.BAR_COUNCIL -> {
                 val updated = _uiState.value.history.filterNot { it.id == attemptId }
                 storage.saveHistory(updated)
@@ -1422,6 +1822,15 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
             ExamTrack.BANK_JOB -> {
                 viewModelScope.launch(Dispatchers.IO) { storage.saveBankHistory(emptyList()) }
                 _uiState.update { it.copy(bankHistory = emptyList()) }
+            }
+            ExamTrack.POLICE_SI -> {
+                viewModelScope.launch(Dispatchers.IO) { storage.savePoliceSiHistory(emptyList()) }
+                _uiState.update { it.copy(policeSiHistory = emptyList()) }
+            }
+            ExamTrack.CUSTOM_JOBS -> {
+                val tid = _uiState.value.activeCustomJobId
+                viewModelScope.launch(Dispatchers.IO) { storage.saveCustomJobHistory(tid, emptyList()) }
+                _uiState.update { it.copy(customJobHistory = emptyList()) }
             }
             ExamTrack.BAR_COUNCIL -> {
                 storage.saveHistory(emptyList())
@@ -1456,6 +1865,25 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 _uiState.update { it.copy(bankSeenQuestionIds = updated, bankSeenFingerprints = updatedFps) }
             }
+            ExamTrack.POLICE_SI -> {
+                val updated = state.policeSiSeenQuestionIds - toRemoveIds
+                val updatedFps = state.policeSiSeenFingerprints - toRemoveFps
+                viewModelScope.launch(Dispatchers.IO) {
+                    storage.savePoliceSiSeenQuestions(updated)
+                    storage.savePoliceSiSeenFingerprints(updatedFps)
+                }
+                _uiState.update { it.copy(policeSiSeenQuestionIds = updated, policeSiSeenFingerprints = updatedFps) }
+            }
+            ExamTrack.CUSTOM_JOBS -> {
+                val tid = state.activeCustomJobId
+                val updated = state.customJobSeenQuestionIds - toRemoveIds
+                val updatedFps = state.customJobSeenFingerprints - toRemoveFps
+                viewModelScope.launch(Dispatchers.IO) {
+                    storage.saveCustomJobSeenQuestions(tid, updated)
+                    storage.saveCustomJobSeenFingerprints(tid, updatedFps)
+                }
+                _uiState.update { it.copy(customJobSeenQuestionIds = updated, customJobSeenFingerprints = updatedFps) }
+            }
             ExamTrack.BAR_COUNCIL -> {
                 val updated = state.seenQuestionIds - toRemoveIds
                 val updatedFps = state.seenFingerprints - toRemoveFps
@@ -1467,14 +1895,17 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun resetSeenForAct(actId: String) {
+        val state = _uiState.value
         val track = when {
             actId in BcsRegistry.allSubjectIds -> ExamTrack.BCS_PRELIM
             actId in BankRegistry.allSubjectIds -> ExamTrack.BANK_JOB
+            actId in PoliceSiRegistry.allSubjectIds -> ExamTrack.POLICE_SI
+            state.activeCustomJobTrack.subjects.any { it.id == actId } -> ExamTrack.CUSTOM_JOBS
             else -> ExamTrack.BAR_COUNCIL
         }
         resetSeenUnits(setOf(actId), track)
-        val unitName = BcsRegistry.findUnitAnywhere(actId)?.let {
-            if (_uiState.value.language.isBangla) it.nameBn else it.shortCode
+        val unitName = BcsRegistry.findUnitAnywhere(actId, state.customJobTracks)?.let {
+            if (state.language.isBangla) it.nameBn else it.shortCode
         } ?: actId
         _uiState.update {
             it.copy(
@@ -1514,6 +1945,36 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
             }
+            ExamTrack.POLICE_SI -> {
+                viewModelScope.launch(Dispatchers.IO) {
+                    storage.savePoliceSiSeenQuestions(emptySet())
+                    storage.savePoliceSiSeenFingerprints(emptySet())
+                }
+                _uiState.update {
+                    it.copy(
+                        policeSiSeenQuestionIds = emptySet(),
+                        policeSiSeenFingerprints = emptySet(),
+                        statusMessage = if (it.language.isBangla) "পুলিশ এসআইয়ের সব সমাধানকৃত প্রশ্ন রিসেট হয়েছে।"
+                        else "All Police SI attempted questions have been reset."
+                    )
+                }
+            }
+            ExamTrack.CUSTOM_JOBS -> {
+                val tid = _uiState.value.activeCustomJobId
+                val job = _uiState.value.activeCustomJobTrack
+                viewModelScope.launch(Dispatchers.IO) {
+                    storage.saveCustomJobSeenQuestions(tid, emptySet())
+                    storage.saveCustomJobSeenFingerprints(tid, emptySet())
+                }
+                _uiState.update {
+                    it.copy(
+                        customJobSeenQuestionIds = emptySet(),
+                        customJobSeenFingerprints = emptySet(),
+                        statusMessage = if (it.language.isBangla) "${job.shortBn}-এর সব সমাধানকৃত প্রশ্ন রিসেট হয়েছে।"
+                        else "All attempted questions reset for ${job.shortEn}."
+                    )
+                }
+            }
             ExamTrack.BAR_COUNCIL -> {
                 storage.saveSeenQuestions(emptySet())
                 storage.saveSeenFingerprints(emptySet())
@@ -1539,11 +2000,12 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
                     it.bufferedReader(Charsets.UTF_8).readText()
                 } ?: return@launch
                 val track = _uiState.value.activeTrack
+                val customTrack = if (track == ExamTrack.CUSTOM_JOBS) _uiState.value.activeCustomJobTrack else null
                 val trimmed = raw.trim()
                 val parsed = if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
-                    storage.parseQuestionsJson(trimmed, markCustom = true, defaultTrack = track)
+                    storage.parseQuestionsJson(trimmed, markCustom = true, defaultTrack = track, customTrack = customTrack)
                 } else {
-                    storage.parseQuestionsCsv(trimmed, defaultTrack = track)
+                    storage.parseQuestionsCsv(trimmed, defaultTrack = track, customTrack = customTrack)
                 }
                 if (parsed.isEmpty()) {
                     _uiState.update {
@@ -1556,6 +2018,8 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 val bcsIncoming = parsed.filter { it.track == ExamTrack.BCS_PRELIM }
                 val bankIncoming = parsed.filter { it.track == ExamTrack.BANK_JOB }
+                val policeIncoming = parsed.filter { it.track == ExamTrack.POLICE_SI }
+                val customIncoming = parsed.filter { it.track == ExamTrack.CUSTOM_JOBS }
                 val barIncoming = parsed.filter { it.track == ExamTrack.BAR_COUNCIL }
                 if (bcsIncoming.isNotEmpty()) {
                     val fresh = QuestionDeduplicator.filterUnique(
@@ -1581,6 +2045,22 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
                         emptySet()
                     )
                     persistBankQuestions(fresh, announce = true)
+                }
+                if (policeIncoming.isNotEmpty()) {
+                    val fresh = QuestionDeduplicator.filterUnique(
+                        policeIncoming,
+                        _uiState.value.policeSiQuestions,
+                        emptySet()
+                    )
+                    persistPoliceSiQuestions(fresh, announce = true)
+                }
+                if (customIncoming.isNotEmpty()) {
+                    val fresh = QuestionDeduplicator.filterUnique(
+                        customIncoming,
+                        _uiState.value.customJobQuestions,
+                        emptySet()
+                    )
+                    persistCustomJobQuestions(_uiState.value.activeCustomJobId, fresh, announce = true)
                 }
                 if (barIncoming.isNotEmpty()) {
                     addCustomQuestions(barIncoming)
@@ -1657,11 +2137,48 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // ---- PDF Import, Smart Extractor & Bare Act / Bank AI Generator ----
+    private suspend fun persistPoliceSiQuestions(newQuestions: List<McqQuestion>, announce: Boolean) {
+        val state = _uiState.value
+        val existingCustom = state.policeSiQuestions.filter { it.isCustom }
+        val mergedCustom = mergeUniqueById(existingCustom, newQuestions)
+        withContext(Dispatchers.IO) { storage.savePoliceSiQuestions(mergedCustom) }
+        val allMerged = mergeUniqueById(PoliceSiQuestionBank.starterQuestions, mergedCustom)
+        _uiState.update {
+            it.copy(
+                policeSiQuestions = allMerged,
+                statusMessage = if (announce) {
+                    if (it.language.isBangla) "${newQuestions.size}টি নতুন পুলিশ এসআই প্রশ্ন যুক্ত হয়েছে!"
+                    else "Imported ${newQuestions.size} unique Police SI questions!"
+                } else it.statusMessage
+            )
+        }
+    }
+
+    private suspend fun persistCustomJobQuestions(trackId: String, newQuestions: List<McqQuestion>, announce: Boolean) {
+        val state = _uiState.value
+        val merged = mergeUniqueById(state.customJobQuestions, newQuestions)
+        withContext(Dispatchers.IO) { storage.saveCustomJobQuestions(trackId, merged) }
+        _uiState.update {
+            it.copy(
+                customJobQuestions = merged,
+                statusMessage = if (announce) {
+                    if (it.language.isBangla) "${newQuestions.size}টি নতুন প্রশ্ন যুক্ত হয়েছে!"
+                    else "Imported ${newQuestions.size} unique questions!"
+                } else it.statusMessage
+            )
+        }
+    }
+
+    // ---- PDF Import, Smart Extractor & Bare Act / Bank / SI / Custom Job AI Generator ----
 
     fun setPdfTargetTrack(track: ExamTrack) {
-        val safeTrack = if (track == ExamTrack.BANK_JOB) ExamTrack.BANK_JOB else ExamTrack.BAR_COUNCIL
-        val defaultUnit = if (safeTrack == ExamTrack.BANK_JOB) "bank_gk" else "cpc_1908"
+        val safeTrack = if (track == ExamTrack.BCS_PRELIM) ExamTrack.BAR_COUNCIL else track
+        val defaultUnit = when (safeTrack) {
+            ExamTrack.BANK_JOB -> "bank_gk"
+            ExamTrack.POLICE_SI -> "psi_law"
+            ExamTrack.CUSTOM_JOBS -> _uiState.value.activeCustomJobTrack.subjects.firstOrNull()?.id ?: "general"
+            else -> "cpc_1908"
+        }
         _uiState.update { state ->
             state.copy(
                 pdfTargetTrack = safeTrack,
@@ -1728,7 +2245,8 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
             }
             return
         }
-        val unitName = BcsRegistry.findUnitAnywhere(state.pdfTargetActId)?.let {
+        val targetTrack = state.pdfTargetTrack
+        val unitName = BcsRegistry.findUnitAnywhere(state.pdfTargetActId, state.customJobTracks)?.let {
             if (state.language.isBangla) it.nameBn else it.shortCode
         } ?: state.pdfTargetActId
         val loadingMsg = if (state.language.isBangla) {
@@ -1746,12 +2264,12 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
                     aiMissingKeyPrompt = false
                 )
             }
-            val targetTrack = if (isBank) ExamTrack.BANK_JOB else ExamTrack.BAR_COUNCIL
             val avoidSummaries = buildAvoidSummaries(
                 state.questionsForTrack(targetTrack),
                 state.seenIdsForTrack(targetTrack),
                 setOf(state.pdfTargetActId)
             )
+            val customJob = if (targetTrack == ExamTrack.CUSTOM_JOBS) state.activeCustomJobTrack else null
             when (val res = GeminiMcqGenerator.generateFromBareActText(
                 apiKey = state.geminiApiKey,
                 targetActId = state.pdfTargetActId,
@@ -1760,7 +2278,8 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
                 difficulty = state.bareActAiDifficulty,
                 avoidSummaries = avoidSummaries,
                 track = targetTrack,
-                bankCategory = if (isBank) state.pdfTargetBankCategory else ""
+                bankCategory = if (isBank) state.pdfTargetBankCategory else "",
+                customTrack = customJob
             )) {
                 is AiGenResult.Success -> {
                     val freshState = _uiState.value
@@ -1769,21 +2288,20 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
                         existingQuestions = freshState.questionsForTrack(targetTrack),
                         seenFingerprints = freshState.seenFpsForTrack(targetTrack)
                     )
-                    if (isBank) {
-                        persistBankQuestions(uniqueNew, announce = false)
-                    } else {
-                        persistCustomQuestions(uniqueNew, announce = false)
+                    when (targetTrack) {
+                        ExamTrack.BANK_JOB -> persistBankQuestions(uniqueNew, announce = false)
+                        ExamTrack.POLICE_SI -> persistPoliceSiQuestions(uniqueNew, announce = false)
+                        ExamTrack.CUSTOM_JOBS -> persistCustomJobQuestions(freshState.activeCustomJobId, uniqueNew, announce = false)
+                        else -> persistCustomQuestions(uniqueNew, announce = false)
                     }
                     _uiState.update {
                         it.copy(
                             aiGenerating = false,
                             aiLoadingText = "",
                             statusMessage = if (it.language.isBangla) {
-                                if (isBank) "PDF থেকে ${uniqueNew.size}টি নতুন ব্যাংক জব MCQ সংরক্ষিত হয়েছে!"
-                                else "Bare Act থেকে ${uniqueNew.size}টি নতুন অনন্য MCQ প্রশ্নব্যাংকে সংরক্ষিত হয়েছে!"
+                                "PDF থেকে ${uniqueNew.size}টি নতুন অনন্য MCQ সংরক্ষিত হয়েছে!"
                             } else {
-                                if (isBank) "Saved ${uniqueNew.size} unique Bank Job MCQs from your PDF text!"
-                                else "Saved ${uniqueNew.size} unique MCQs generated from your Bare Act text!"
+                                "Saved ${uniqueNew.size} unique MCQs generated from your PDF text!"
                             }
                         )
                     }
@@ -1878,12 +2396,17 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
         val state = _uiState.value
         val selected = state.pdfDrafts.filter { it.selected }
         if (selected.isEmpty()) return
-        val isBank = state.pdfTargetTrack == ExamTrack.BANK_JOB
+        val targetTrack = state.pdfTargetTrack
+        val isBank = targetTrack == ExamTrack.BANK_JOB
         val converted = selected.map { d ->
-            val actId = if (isBank) {
-                if (d.actId in BankRegistry.allSubjectIds) d.actId else BankRegistry.classifySubject(d.topicEn, d.questionText)
-            } else {
-                d.actId
+            val actId = when (targetTrack) {
+                ExamTrack.BANK_JOB -> if (d.actId in BankRegistry.allSubjectIds) d.actId else BankRegistry.classifySubject(d.topicEn, d.questionText)
+                ExamTrack.POLICE_SI -> if (d.actId in PoliceSiRegistry.allSubjectIds) d.actId else PoliceSiRegistry.classifySubject(d.topicEn, d.questionText)
+                ExamTrack.CUSTOM_JOBS -> {
+                    val valid = state.activeCustomJobTrack.subjects.map { it.id }.toSet()
+                    if (d.actId in valid) d.actId else state.activeCustomJobTrack.subjects.firstOrNull()?.id ?: "general"
+                }
+                else -> d.actId
             }
             McqQuestion(
                 id = d.id,
@@ -1899,18 +2422,30 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
                 explanationEn = d.explanation.ifBlank { "Imported from PDF study material." },
                 explanationBn = d.explanation.ifBlank { "PDF স্টাডি ম্যাটেরিয়াল থেকে সংগৃহীত।" },
                 isCustom = true,
-                track = if (isBank) ExamTrack.BANK_JOB else ExamTrack.BAR_COUNCIL,
+                track = targetTrack,
                 bankCategory = if (isBank) state.pdfTargetBankCategory else "",
-                examTag = if (isBank) "PDF Import" else ""
+                examTag = when (targetTrack) {
+                    ExamTrack.BANK_JOB -> "PDF Import"
+                    ExamTrack.POLICE_SI -> "Police SI"
+                    ExamTrack.CUSTOM_JOBS -> state.activeCustomJobTrack.shortEn
+                    else -> ""
+                }
             )
         }
-        if (isBank) {
-            viewModelScope.launch {
+        when (targetTrack) {
+            ExamTrack.BANK_JOB -> viewModelScope.launch {
                 val unique = QuestionDeduplicator.filterUnique(converted, state.bankQuestions, emptySet())
                 persistBankQuestions(unique, announce = true)
             }
-        } else {
-            addCustomQuestions(converted)
+            ExamTrack.POLICE_SI -> viewModelScope.launch {
+                val unique = QuestionDeduplicator.filterUnique(converted, state.policeSiQuestions, emptySet())
+                persistPoliceSiQuestions(unique, announce = true)
+            }
+            ExamTrack.CUSTOM_JOBS -> viewModelScope.launch {
+                val unique = QuestionDeduplicator.filterUnique(converted, state.customJobQuestions, emptySet())
+                persistCustomJobQuestions(state.activeCustomJobId, unique, announce = true)
+            }
+            else -> addCustomQuestions(converted)
         }
         _uiState.update { it.copy(pdfDrafts = it.pdfDrafts.filterNot { d -> d.selected }) }
     }

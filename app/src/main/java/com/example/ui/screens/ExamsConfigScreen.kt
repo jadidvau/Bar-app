@@ -83,10 +83,12 @@ fun ExamsConfigScreen(
     state: PrepUiState,
     strings: UiStrings,
     onSelectTrack: (ExamTrack) -> Unit,
+    onOpenMoreJobs: () -> Unit,
     onUpdateConfig: ((ExamConfig) -> ExamConfig) -> Unit,
     onStartExam: () -> Unit,
     onStartBcsOfficialMock: () -> Unit,
     onStartBankOfficialMock: () -> Unit,
+    onStartPoliceSiOfficialMock: () -> Unit,
     onStartOfflineFallback: () -> Unit,
     onAutoAddQuestions: () -> Unit,
     onSetAutoAddCount: (Int) -> Unit,
@@ -102,9 +104,11 @@ fun ExamsConfigScreen(
     val track = state.activeTrack
     val isBcs = track == ExamTrack.BCS_PRELIM
     val isBank = track == ExamTrack.BANK_JOB
-    val units = BcsRegistry.unitsForTrack(track)
+    val isPoliceSi = track == ExamTrack.POLICE_SI
+    val isCustomJob = track == ExamTrack.CUSTOM_JOBS
+    val units = BcsRegistry.unitsForTrack(track, state.activeCustomJobTrack)
     val cfg = state.examConfig
-    val penaltyText = String.format(Locale.US, "-%.2f", track.defaultNegativePenalty)
+    val penaltyText = String.format(Locale.US, "-%.2f", cfg.negativePenalty)
 
     var customCountText by remember(cfg.questionCount) { mutableStateOf(cfg.questionCount.toString()) }
     var customTimerText by remember(cfg.timerMinutes) { mutableStateOf(cfg.timerMinutes.toString()) }
@@ -145,64 +149,85 @@ fun ExamsConfigScreen(
                         modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Row(
+                        LazyRow(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            FilterChip(
-                                selected = track == ExamTrack.BAR_COUNCIL,
-                                onClick = { onSelectTrack(ExamTrack.BAR_COUNCIL) },
-                                label = {
-                                    Text(
-                                        if (strings.isBn) "বার" else "Bar Council",
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                            item {
+                                FilterChip(
+                                    selected = track == ExamTrack.BAR_COUNCIL,
+                                    onClick = { onSelectTrack(ExamTrack.BAR_COUNCIL) },
+                                    label = { Text(if (strings.isBn) "বার" else "Bar Council", maxLines = 1) },
+                                    modifier = Modifier.testTag("exams_track_bar_chip"),
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = palette.accent,
+                                        selectedLabelColor = androidx.compose.ui.graphics.Color(0xFF0A1220)
                                     )
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("exams_track_bar_chip"),
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = palette.accent,
-                                    selectedLabelColor = androidx.compose.ui.graphics.Color(0xFF0A1220)
                                 )
-                            )
-                            FilterChip(
-                                selected = isBcs,
-                                onClick = { onSelectTrack(ExamTrack.BCS_PRELIM) },
-                                label = {
-                                    Text(
-                                        if (strings.isBn) "বিসিএস" else "BCS Prelim",
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                            }
+                            item {
+                                FilterChip(
+                                    selected = isBcs,
+                                    onClick = { onSelectTrack(ExamTrack.BCS_PRELIM) },
+                                    label = { Text(if (strings.isBn) "বিসিএস" else "BCS Prelim", maxLines = 1) },
+                                    modifier = Modifier.testTag("exams_track_bcs_chip"),
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = palette.accent,
+                                        selectedLabelColor = androidx.compose.ui.graphics.Color(0xFF0A1220)
                                     )
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("exams_track_bcs_chip"),
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = palette.accent,
-                                    selectedLabelColor = androidx.compose.ui.graphics.Color(0xFF0A1220)
                                 )
-                            )
-                            FilterChip(
-                                selected = isBank,
-                                onClick = { onSelectTrack(ExamTrack.BANK_JOB) },
-                                label = {
-                                    Text(
-                                        strings.trackBankJob,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                            }
+                            item {
+                                FilterChip(
+                                    selected = isBank,
+                                    onClick = { onSelectTrack(ExamTrack.BANK_JOB) },
+                                    label = { Text(strings.trackBankJob, maxLines = 1) },
+                                    modifier = Modifier.testTag("exams_track_bank_chip"),
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = palette.accent,
+                                        selectedLabelColor = androidx.compose.ui.graphics.Color(0xFF0A1220)
                                     )
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("exams_track_bank_chip"),
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = palette.accent,
-                                    selectedLabelColor = androidx.compose.ui.graphics.Color(0xFF0A1220)
                                 )
-                            )
+                            }
+                            item {
+                                FilterChip(
+                                    selected = isPoliceSi,
+                                    onClick = { onSelectTrack(ExamTrack.POLICE_SI) },
+                                    label = { Text(if (strings.isBn) "পুলিশ এসআই" else "Police SI", maxLines = 1) },
+                                    modifier = Modifier.testTag("exams_track_police_si_chip"),
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = palette.accent,
+                                        selectedLabelColor = androidx.compose.ui.graphics.Color(0xFF0A1220)
+                                    )
+                                )
+                            }
+                            if (isCustomJob) {
+                                item {
+                                    FilterChip(
+                                        selected = true,
+                                        onClick = {},
+                                        label = {
+                                            Text(
+                                                if (strings.isBn) state.activeCustomJobTrack.shortBn else state.activeCustomJobTrack.shortEn,
+                                                maxLines = 1
+                                            )
+                                        },
+                                        modifier = Modifier.testTag("exams_track_custom_chip"),
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = palette.accent,
+                                            selectedLabelColor = androidx.compose.ui.graphics.Color(0xFF0A1220)
+                                        )
+                                    )
+                                }
+                            }
+                            item {
+                                FilterChip(
+                                    selected = false,
+                                    onClick = onOpenMoreJobs,
+                                    label = { Text(if (strings.isBn) "আরও চাকরি +" else "More Jobs +", maxLines = 1) },
+                                    modifier = Modifier.testTag("exams_track_more_jobs_chip")
+                                )
+                            }
                         }
                         if (isBcs) {
                             OutlinedButton(
@@ -240,6 +265,27 @@ fun ExamsConfigScreen(
                                 Text(
                                     text = if (strings.isBn) "পূর্ণাঙ্গ ১০০ নম্বর / ৬০ মি. ব্যাংক মক (-০.২৫)"
                                     else "Official 100-Mark / 60-Min Bank Mock (-0.25)",
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        if (isPoliceSi) {
+                            OutlinedButton(
+                                onClick = onStartPoliceSiOfficialMock,
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, palette.accent),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("police_si_official_100m_preset_btn")
+                            ) {
+                                Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = palette.accent, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (strings.isBn) "পূর্ণাঙ্গ ১০০ নম্বর / ৬০ মি. এসআই মক (-০.২৫)"
+                                    else "Official 100-Mark / 60-Min SI Mock (-0.25)",
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis

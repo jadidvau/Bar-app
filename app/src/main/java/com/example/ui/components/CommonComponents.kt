@@ -114,33 +114,10 @@ fun AppTopBar(
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(
-                            Brush.linearGradient(
-                                colors = listOf(palette.heroStart, palette.heroEnd)
-                            )
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = Color.Transparent,
-                        border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.65f)),
-                        modifier = Modifier.size(40.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.Gavel,
-                                contentDescription = null,
-                                tint = palette.accent,
-                                modifier = Modifier.size(21.dp)
-                            )
-                        }
-                    }
-                }
+                AppLogo(
+                    size = 40.dp,
+                    animatedGlow = true
+                )
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(

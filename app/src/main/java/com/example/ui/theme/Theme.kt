@@ -142,6 +142,78 @@ private fun rawPaletteFor(track: ExamTrack, dark: Boolean): TrackPalette = when 
             dockSurface = Color(0xF5FFFFFF)
         )
     }
+
+    ExamTrack.POLICE_SI -> if (dark) {
+        TrackPalette(
+            track = track,
+            isDark = true,
+            background = PoliceDarkBg,
+            glassSurface = PoliceDarkSurface,
+            glassSurfaceElevated = PoliceDarkSurfaceElevated,
+            glassBorder = Color(0x2CF59E0B),
+            accent = PoliceAccentDark,
+            accentSoft = PoliceAccentDark.copy(alpha = 0.16f),
+            accentOnAccent = Color(0xFF1A0D02),
+            secondaryGlow = PoliceGlowDark,
+            heroStart = PoliceDarkHeroStart,
+            heroMid = Color(0xFF2B0B14),
+            heroEnd = PoliceDarkHeroEnd,
+            dockSurface = Color(0xE614080D)
+        )
+    } else {
+        TrackPalette(
+            track = track,
+            isDark = false,
+            background = LightBackground,
+            glassSurface = GlassLightFill,
+            glassSurfaceElevated = Color.White,
+            glassBorder = Color(0xFFF0D5DC),
+            accent = PoliceAccentLight,
+            accentSoft = Color(0xFFFFE4E6),
+            accentOnAccent = Color.White,
+            secondaryGlow = Color(0xFFF59E0B),
+            heroStart = Color(0xFF7F1D1D),
+            heroMid = Color(0xFF4C1120),
+            heroEnd = Color(0xFF1A0810),
+            dockSurface = Color(0xF5FFFFFF)
+        )
+    }
+
+    ExamTrack.CUSTOM_JOBS -> if (dark) {
+        TrackPalette(
+            track = track,
+            isDark = true,
+            background = JobsDarkBg,
+            glassSurface = JobsDarkSurface,
+            glassSurfaceElevated = JobsDarkSurfaceElevated,
+            glassBorder = Color(0x2AA78BFA),
+            accent = JobsAccentDark,
+            accentSoft = JobsAccentDark.copy(alpha = 0.16f),
+            accentOnAccent = Color(0xFF100728),
+            secondaryGlow = JobsGlowDark,
+            heroStart = JobsDarkHeroStart,
+            heroMid = Color(0xFF1A1142),
+            heroEnd = JobsDarkHeroEnd,
+            dockSurface = Color(0xE60D091E)
+        )
+    } else {
+        TrackPalette(
+            track = track,
+            isDark = false,
+            background = LightBackground,
+            glassSurface = GlassLightFill,
+            glassSurfaceElevated = Color.White,
+            glassBorder = Color(0xFFDFD6F7),
+            accent = JobsAccentLight,
+            accentSoft = Color(0xFFEDE9FE),
+            accentOnAccent = Color.White,
+            secondaryGlow = Color(0xFF14B8A6),
+            heroStart = Color(0xFF3B1D8F),
+            heroMid = Color(0xFF2B1B63),
+            heroEnd = Color(0xFF110A29),
+            dockSurface = Color(0xF5FFFFFF)
+        )
+    }
 }
 
 val LocalTrackPalette = staticCompositionLocalOf {
@@ -225,6 +297,8 @@ fun BarCouncilTheme(
                 ExamTrack.BAR_COUNCIL -> LegalNavy
                 ExamTrack.BCS_PRELIM -> Color(0xFF065F46)
                 ExamTrack.BANK_JOB -> Color(0xFF0C4A6E)
+                ExamTrack.POLICE_SI -> Color(0xFF881337)
+                ExamTrack.CUSTOM_JOBS -> Color(0xFF4C1D95)
             },
             onPrimary = Color.White,
             primaryContainer = accentSoft,
@@ -236,6 +310,8 @@ fun BarCouncilTheme(
                 ExamTrack.BAR_COUNCIL -> Color(0xFF6B4C12)
                 ExamTrack.BCS_PRELIM -> Color(0xFF065F46)
                 ExamTrack.BANK_JOB -> Color(0xFF075985)
+                ExamTrack.POLICE_SI -> Color(0xFF9F1239)
+                ExamTrack.CUSTOM_JOBS -> Color(0xFF5B21B6)
             },
             tertiary = CorrectEmerald,
             onTertiary = Color.White,

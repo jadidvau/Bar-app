@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Subtle radial ambient glow inside crest -->
+    <path android:pathData="M54,10 A44,44 0 1,1 53.9,10 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerX="54"
+                android:centerY="48"
+                android:gradientRadius="42"
+                android:type="radial">
+                <item android:color="#30E5B85B" android:offset="0" />
+                <item android:color="#000B1326" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Outer Shield Line (left & right arcs split at top for sovereign star) -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M43,27 L21,34 L21,54 C21,74 36,86 54,94 C72,86 87,74 87,54 L87,34 L65,27"
+        android:strokeColor="#FFE5B85B"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="3.2" />
+
+    <!-- Inner Shield Line -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M44,32.5 L26.5,38 L26.5,54 C26.5,70.5 39,80.5 54,87.5 C69,80.5 81.5,70.5 81.5,54 L81.5,38 L64,32.5"
+        android:strokeColor="#FFF5D88A"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.9" />
+
+    <!-- Five-point Sovereign Star -->
+    <path
+        android:fillColor="#FFF5D88A"
+        android:pathData="M54,13 L56.8,21.5 L65.8,21.5 L58.5,26.8 L61.3,35.3 L54,30 L46.7,35.3 L49.5,26.8 L42.2,21.5 L51.2,21.5 Z" />
+
+    <!-- Central Justice Pillar -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M54,40 L54,73.5"
+        android:strokeColor="#FFE5B85B"
+        android:strokeLineCap="round"
+        android:strokeWidth="3.1" />
+
+    <!-- Stepped Pillar Base -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M46.5,73.5 L61.5,73.5"
+        android:strokeColor="#FFF5D88A"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.8" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M42.5,78 L65.5,78"
+        android:strokeColor="#FFE5B85B"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.6" />
+
+    <!-- Balanced Scales Beam -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M36,48.5 Q45,45 54,45 Q63,45 72,48.5"
+        android:strokeColor="#FFF5D88A"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.7" />
+
+    <!-- Left Scale Chains & Pan -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M36,48.5 L31.2,61.5 M36,48.5 L40.8,61.5"
+        android:strokeColor="#FFE5B85B"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.6" />
+    <path
+        android:fillColor="#FFF5D88A"
+        android:pathData="M29,61.5 L43,61.5 C43,66.2 39.8,68.8 36,68.8 C32.2,68.8 29,66.2 29,61.5 Z" />
+
+    <!-- Right Scale Chains & Pan -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M72,48.5 L67.2,61.5 M72,48.5 L76.8,61.5"
+        android:strokeColor="#FFE5B85B"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.6" />
+    <path
+        android:fillColor="#FFF5D88A"
+        android:pathData="M65,61.5 L79,61.5 C79,66.2 75.8,68.8 72,68.8 C68.2,68.8 65,66.2 65,61.5 Z" />
+</vector>

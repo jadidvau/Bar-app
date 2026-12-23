@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -66,6 +67,9 @@ fun HistoryScreen(
     barCount: Int,
     bcsCount: Int,
     bankCount: Int,
+    policeSiCount: Int,
+    customJobCount: Int,
+    customJobLabel: String,
     strings: UiStrings,
     onSelectTrack: (ExamTrack) -> Unit,
     onOpenAttempt: (ExamAttempt) -> Unit,
@@ -80,67 +84,73 @@ fun HistoryScreen(
         modifier = Modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Row(
+        LazyRow(
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 680.dp)
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                .widthIn(max = 680.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            FilterChip(
-                selected = selectedTrack == ExamTrack.BAR_COUNCIL,
-                onClick = { onSelectTrack(ExamTrack.BAR_COUNCIL) },
-                label = {
-                    Text(
-                        "${if (strings.isBn) "বার" else "Bar"} ($barCount)",
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+            item {
+                FilterChip(
+                    selected = selectedTrack == ExamTrack.BAR_COUNCIL,
+                    onClick = { onSelectTrack(ExamTrack.BAR_COUNCIL) },
+                    label = { Text("${if (strings.isBn) "বার" else "Bar"} ($barCount)", maxLines = 1) },
+                    modifier = Modifier.testTag("history_track_bar"),
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = palette.accent,
+                        selectedLabelColor = Color(0xFF0A1220)
                     )
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("history_track_bar"),
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = palette.accent,
-                    selectedLabelColor = Color(0xFF0A1220)
                 )
-            )
-            FilterChip(
-                selected = selectedTrack == ExamTrack.BCS_PRELIM,
-                onClick = { onSelectTrack(ExamTrack.BCS_PRELIM) },
-                label = {
-                    Text(
-                        "${if (strings.isBn) "বিসিএস" else "BCS"} ($bcsCount)",
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+            }
+            item {
+                FilterChip(
+                    selected = selectedTrack == ExamTrack.BCS_PRELIM,
+                    onClick = { onSelectTrack(ExamTrack.BCS_PRELIM) },
+                    label = { Text("${if (strings.isBn) "বিসিএস" else "BCS"} ($bcsCount)", maxLines = 1) },
+                    modifier = Modifier.testTag("history_track_bcs"),
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = palette.accent,
+                        selectedLabelColor = Color(0xFF0A1220)
                     )
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("history_track_bcs"),
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = palette.accent,
-                    selectedLabelColor = Color(0xFF0A1220)
                 )
-            )
-            FilterChip(
-                selected = selectedTrack == ExamTrack.BANK_JOB,
-                onClick = { onSelectTrack(ExamTrack.BANK_JOB) },
-                label = {
-                    Text(
-                        "${strings.trackBankJob} ($bankCount)",
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+            }
+            item {
+                FilterChip(
+                    selected = selectedTrack == ExamTrack.BANK_JOB,
+                    onClick = { onSelectTrack(ExamTrack.BANK_JOB) },
+                    label = { Text("${strings.trackBankJob} ($bankCount)", maxLines = 1) },
+                    modifier = Modifier.testTag("history_track_bank"),
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = palette.accent,
+                        selectedLabelColor = Color(0xFF0A1220)
                     )
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("history_track_bank"),
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = palette.accent,
-                    selectedLabelColor = Color(0xFF0A1220)
                 )
-            )
+            }
+            item {
+                FilterChip(
+                    selected = selectedTrack == ExamTrack.POLICE_SI,
+                    onClick = { onSelectTrack(ExamTrack.POLICE_SI) },
+                    label = { Text("${if (strings.isBn) "পুলিশ এসআই" else "Police SI"} ($policeSiCount)", maxLines = 1) },
+                    modifier = Modifier.testTag("history_track_police_si"),
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = palette.accent,
+                        selectedLabelColor = Color(0xFF0A1220)
+                    )
+                )
+            }
+            item {
+                FilterChip(
+                    selected = selectedTrack == ExamTrack.CUSTOM_JOBS,
+                    onClick = { onSelectTrack(ExamTrack.CUSTOM_JOBS) },
+                    label = { Text("$customJobLabel ($customJobCount)", maxLines = 1) },
+                    modifier = Modifier.testTag("history_track_custom"),
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = palette.accent,
+                        selectedLabelColor = Color(0xFF0A1220)
+                    )
+                )
+            }
         }
 
         Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {

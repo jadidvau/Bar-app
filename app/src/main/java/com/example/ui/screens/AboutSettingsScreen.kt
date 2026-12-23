@@ -72,6 +72,7 @@ import com.example.data.BcsRegistry
 import com.example.data.UiStrings
 import com.example.model.AppLanguage
 import com.example.model.ExamTrack
+import com.example.ui.components.AppLogo
 import com.example.ui.components.DeveloperFooter
 import com.example.ui.components.GlassCard
 import com.example.ui.components.PortfolioLinkButton
@@ -139,12 +140,10 @@ fun AboutSettingsScreen(
                             .padding(22.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.ic_bar_council_logo),
-                            contentDescription = stringResource(id = R.string.content_desc_app_logo),
-                            modifier = Modifier
-                                .size(76.dp)
-                                .clip(RoundedCornerShape(18.dp))
+                        AppLogo(
+                            size = 84.dp,
+                            animatedGlow = true,
+                            useRasterHighDetail = true
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
@@ -434,9 +433,11 @@ fun AboutSettingsScreen(
                             ExamTrack.BAR_COUNCIL -> if (strings.isBn) "বার কাউন্সিল" else "Bar Council"
                             ExamTrack.BCS_PRELIM -> if (strings.isBn) "বিসিএস প্রিলিমিনারি" else "BCS Prelim"
                             ExamTrack.BANK_JOB -> strings.trackBankJob
+                            ExamTrack.POLICE_SI -> if (strings.isBn) "পুলিশ এসআই" else "Police SI"
+                            ExamTrack.CUSTOM_JOBS -> if (strings.isBn) state.activeCustomJobTrack.nameBn else state.activeCustomJobTrack.nameEn
                         }
                         Text(
-                            text = "Bar: ${state.allQuestions.size} (${state.customQuestionCount} custom) • BCS: ${state.bcsQuestions.size} (${state.bcsSyncedQuestionCount} synced/AI) • Bank: ${state.bankQuestions.size} (${state.bankCustomQuestionCount} custom/AI)",
+                            text = "Bar: ${state.allQuestions.size} • BCS: ${state.bcsQuestions.size} • Bank: ${state.bankQuestions.size} • SI: ${state.policeSiQuestions.size} • ${state.activeCustomJobTrack.shortEn}: ${state.customJobQuestions.size}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -470,6 +471,8 @@ fun AboutSettingsScreen(
                                     val fname = when (state.activeTrack) {
                                         ExamTrack.BCS_PRELIM -> "bcs_prelim_mcqs.json"
                                         ExamTrack.BANK_JOB -> "bd_bank_job_mcqs.json"
+                                        ExamTrack.POLICE_SI -> "bd_police_si_mcqs.json"
+                                        ExamTrack.CUSTOM_JOBS -> "${state.activeCustomJobId}_mcqs.json"
                                         ExamTrack.BAR_COUNCIL -> "bd_bar_council_mcqs.json"
                                     }
                                     jsonExporter.launch(fname)
@@ -508,7 +511,7 @@ fun AboutSettingsScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            BcsRegistry.unitsForTrack(state.activeTrack).forEach { unit ->
+                            BcsRegistry.unitsForTrack(state.activeTrack, state.activeCustomJobTrack).forEach { unit ->
                                 OutlinedButton(
                                     onClick = { pendingResetActId = unit.id },
                                     modifier = Modifier.testTag("reset_act_${unit.id}")
@@ -532,6 +535,8 @@ fun AboutSettingsScreen(
                                 when (state.activeTrack) {
                                     ExamTrack.BCS_PRELIM -> if (strings.isBn) "সব ১০টি বিসিএস বিষয় রিসেট করুন" else "Reset All 10 BCS Subjects"
                                     ExamTrack.BANK_JOB -> if (strings.isBn) "সব ৬টি ব্যাংক বিষয় রিসেট করুন" else "Reset All 6 Bank Subjects"
+                                    ExamTrack.POLICE_SI -> if (strings.isBn) "সব ৫টি পুলিশ এসআই বিষয় রিসেট করুন" else "Reset All 5 Police SI Subjects"
+                                    ExamTrack.CUSTOM_JOBS -> if (strings.isBn) "${state.activeCustomJobTrack.shortBn} রিসেট করুন" else "Reset ${state.activeCustomJobTrack.shortEn}"
                                     ExamTrack.BAR_COUNCIL -> strings.resetAllSeen
                                 }
                             )
@@ -547,7 +552,7 @@ fun AboutSettingsScreen(
     }
 
     pendingResetActId?.let { actId ->
-        val actName = BcsRegistry.findUnitAnywhere(actId)?.let {
+        val actName = BcsRegistry.findUnitAnywhere(actId, state.customJobTracks)?.let {
             if (strings.isBn) it.nameBn else it.nameEn
         } ?: actId
         AlertDialog(
@@ -586,6 +591,14 @@ fun AboutSettingsScreen(
                         ExamTrack.BANK_JOB -> {
                             if (strings.isBn) "সব ৬টি ব্যাংক বিষয়ের সমাধানকৃত প্রশ্ন হিস্ট্রি রিসেট করতে চান?"
                             else "Reset seen/attempted tracking for all 6 Bank Job subjects? This cannot be undone."
+                        }
+                        ExamTrack.POLICE_SI -> {
+                            if (strings.isBn) "সব ৫টি পুলিশ এসআই বিষয়ের সমাধানকৃত প্রশ্ন হিস্ট্রি রিসেট করতে চান?"
+                            else "Reset seen/attempted tracking for all 5 Police SI subjects? This cannot be undone."
+                        }
+                        ExamTrack.CUSTOM_JOBS -> {
+                            if (strings.isBn) "${state.activeCustomJobTrack.nameBn}-এর সমাধানকৃত প্রশ্ন হিস্ট্রি রিসেট করতে চান?"
+                            else "Reset seen/attempted tracking for ${state.activeCustomJobTrack.nameEn}? This cannot be undone."
                         }
                         ExamTrack.BAR_COUNCIL -> {
                             if (strings.isBn) "সব ৭টি আইনের সমাধানকৃত প্রশ্ন হিস্ট্রি রিসেট করতে চান?"

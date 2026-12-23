@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -99,6 +100,8 @@ fun PdfImportScreen(
 ) {
     val palette = LocalTrackPalette.current
     val isBankTarget = state.pdfTargetTrack == ExamTrack.BANK_JOB
+    val isPoliceTarget = state.pdfTargetTrack == ExamTrack.POLICE_SI
+    val isCustomTarget = state.pdfTargetTrack == ExamTrack.CUSTOM_JOBS
     val context = LocalContext.current
     var activeSubTab by remember { mutableIntStateOf(0) }
     var searchQuery by remember { mutableStateOf("") }
@@ -180,19 +183,44 @@ fun PdfImportScreen(
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.SemiBold
                                 )
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    FilterChip(
-                                        selected = !isBankTarget,
-                                        onClick = { onSetTargetTrack(ExamTrack.BAR_COUNCIL) },
-                                        label = { Text(strings.trackBarCouncil) },
-                                        modifier = Modifier.testTag("pdf_track_bar_chip")
-                                    )
-                                    FilterChip(
-                                        selected = isBankTarget,
-                                        onClick = { onSetTargetTrack(ExamTrack.BANK_JOB) },
-                                        label = { Text(strings.trackBankJob) },
-                                        modifier = Modifier.testTag("pdf_track_bank_chip")
-                                    )
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    item {
+                                        FilterChip(
+                                            selected = state.pdfTargetTrack == ExamTrack.BAR_COUNCIL,
+                                            onClick = { onSetTargetTrack(ExamTrack.BAR_COUNCIL) },
+                                            label = { Text(strings.trackBarCouncil, maxLines = 1) },
+                                            modifier = Modifier.testTag("pdf_track_bar_chip")
+                                        )
+                                    }
+                                    item {
+                                        FilterChip(
+                                            selected = isBankTarget,
+                                            onClick = { onSetTargetTrack(ExamTrack.BANK_JOB) },
+                                            label = { Text(strings.trackBankJob, maxLines = 1) },
+                                            modifier = Modifier.testTag("pdf_track_bank_chip")
+                                        )
+                                    }
+                                    item {
+                                        FilterChip(
+                                            selected = isPoliceTarget,
+                                            onClick = { onSetTargetTrack(ExamTrack.POLICE_SI) },
+                                            label = { Text(if (strings.isBn) "পুলিশ এসআই" else "Police SI", maxLines = 1) },
+                                            modifier = Modifier.testTag("pdf_track_police_si_chip")
+                                        )
+                                    }
+                                    item {
+                                        FilterChip(
+                                            selected = isCustomTarget,
+                                            onClick = { onSetTargetTrack(ExamTrack.CUSTOM_JOBS) },
+                                            label = {
+                                                Text(
+                                                    if (strings.isBn) state.activeCustomJobTrack.shortBn else state.activeCustomJobTrack.shortEn,
+                                                    maxLines = 1
+                                                )
+                                            },
+                                            modifier = Modifier.testTag("pdf_track_custom_chip")
+                                        )
+                                    }
                                 }
                                 if (isBankTarget) {
                                     Text(
@@ -224,7 +252,7 @@ fun PdfImportScreen(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    val units = if (isBankTarget) BankRegistry.allSubjects else ActsRegistry.allActs
+                                    val units = BcsRegistry.unitsForTrack(state.pdfTargetTrack, state.activeCustomJobTrack)
                                     units.forEach { unit ->
                                         FilterChip(
                                             selected = state.pdfTargetActId == unit.id,

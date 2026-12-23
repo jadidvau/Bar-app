@@ -1,8 +1,10 @@
 package com.example.data
 
 import com.example.data.bank.BankRegistry
+import com.example.data.police_si.PoliceSiRegistry
 import com.example.model.AppLanguage
 import com.example.model.BankCategory
+import com.example.model.CustomJobTrack
 import com.example.model.DifficultyLevel
 import com.example.model.ExamTrack
 import com.example.model.McqQuestion
@@ -36,6 +38,7 @@ object GeminiMcqGenerator {
         language: AppLanguage,
         avoidSummaries: List<String>,
         bankCategory: String = "",
+        customTrack: CustomJobTrack? = null,
         onBatchProgress: ((Int, Int) -> Unit)? = null
     ): AiGenResult = withContext(Dispatchers.IO) {
         val cleanKey = apiKey.trim()
@@ -68,6 +71,25 @@ object GeminiMcqGenerator {
                     cleanKey = cleanKey,
                     subjectIds = targetIds,
                     bankCategory = bankCategory,
+                    topicFocus = topicOrSectionFocus,
+                    count = batchCount,
+                    difficulty = difficulty,
+                    language = language,
+                    avoidSummaries = dynamicAvoid
+                )
+                ExamTrack.POLICE_SI -> generatePoliceSiBatch(
+                    cleanKey = cleanKey,
+                    subjectIds = targetIds,
+                    topicFocus = topicOrSectionFocus,
+                    count = batchCount,
+                    difficulty = difficulty,
+                    language = language,
+                    avoidSummaries = dynamicAvoid
+                )
+                ExamTrack.CUSTOM_JOBS -> generateCustomJobBatch(
+                    cleanKey = cleanKey,
+                    customTrack = customTrack,
+                    subjectIds = targetIds,
                     topicFocus = topicOrSectionFocus,
                     count = batchCount,
                     difficulty = difficulty,
@@ -118,7 +140,8 @@ object GeminiMcqGenerator {
         language: AppLanguage,
         avoidSummaries: List<String>,
         track: ExamTrack = ExamTrack.BAR_COUNCIL,
-        bankCategory: String = ""
+        bankCategory: String = "",
+        customTrack: CustomJobTrack? = null
     ): AiGenResult = generateAutoAddQuestions(
         apiKey = apiKey,
         track = track,
@@ -128,7 +151,8 @@ object GeminiMcqGenerator {
         difficulty = difficulty,
         language = language,
         avoidSummaries = avoidSummaries,
-        bankCategory = bankCategory
+        bankCategory = bankCategory,
+        customTrack = customTrack
     )
 
     private fun generateBarCouncilBatch(
@@ -304,6 +328,116 @@ Return a JSON array of exactly $count objects. Every object MUST include:
         )
     }
 
+    private fun generatePoliceSiBatch(
+        cleanKey: String,
+        subjectIds: Set<String>,
+        topicFocus: String,
+        count: Int,
+        difficulty: DifficultyLevel,
+        language: AppLanguage,
+        avoidSummaries: List<String>
+    ): AiGenResult {
+        val validIds = if (subjectIds.isEmpty()) PoliceSiRegistry.allSubjectIds else subjectIds
+        val subjectNames = validIds.mapNotNull { id ->
+            PoliceSiRegistry.findById(id)?.let { "${it.id} (${it.nameEn})" }
+        }.joinToString(", ")
+
+        val avoidBlock = if (avoidSummaries.isNotEmpty()) {
+            val sample = avoidSummaries.take(80).joinToString("\n- ")
+            "\n\nCRITICAL — DO NOT repeat or paraphrase any of these existing Police SI questions:\n- $sample"
+        } else ""
+
+        val focusLine = if (topicFocus.isNotBlank()) {
+            "Focus strictly on: $topicFocus."
+        } else {
+            "Model authentic Bangladesh Police Sub-Inspector (SI) recruitment exam topics converted into sharp MCQ format, including Bangla, English, GK & Math, Psychology/IQ/Situational Judgment, and basic Police Law (CrPC, Penal Code, Evidence Act, Police Act 1861, PRB 1943)."
+        }
+
+        val prompt = """
+You are a senior Bangladesh Police Sub-Inspector (SI) recruitment examiner.
+Generate exactly $count BRAND-NEW, factually accurate, bilingual multiple-choice questions for the **Bangladesh Police SI Preparation Track**.
+
+Target Subject(s): $subjectNames
+Difficulty: ${difficulty.name}
+Language emphasis: ${if (language == AppLanguage.BN) "Bangla primary (with accurate English version)" else "English primary (with accurate Bangla version)"}
+$focusLine
+$avoidBlock
+
+Return a JSON array of exactly $count objects. Every object MUST include:
+- actId: exact matching subject ID from [$subjectNames]
+- examTag: "Police SI"
+- topicEn, topicBn
+- questionEn, questionBn (clear, unambiguous MCQ)
+- optionsEn: array of exactly 4 distinct plausible options
+- optionsBn: array of exactly 4 matching Bangla options
+- correctIndex: integer 0..3
+- reference: concise citation (e.g., "CrPC 1898 • s.154" or "Police SI • Psychology")
+- explanationEn, explanationBn: clear concise explanation.
+""".trimIndent()
+
+        return callGeminiStructured(
+            apiKey = cleanKey,
+            prompt = prompt,
+            fallbackActId = validIds.firstOrNull() ?: "psi_law",
+            track = ExamTrack.POLICE_SI
+        )
+    }
+
+    private fun generateCustomJobBatch(
+        cleanKey: String,
+        customTrack: CustomJobTrack?,
+        subjectIds: Set<String>,
+        topicFocus: String,
+        count: Int,
+        difficulty: DifficultyLevel,
+        language: AppLanguage,
+        avoidSummaries: List<String>
+    ): AiGenResult {
+        val trackTitle = customTrack?.nameEn ?: "Bangladesh Govt Job Exam"
+        val allSubjs = customTrack?.subjects.orEmpty()
+        val validIds = if (subjectIds.isEmpty()) allSubjs.map { it.id }.toSet() else subjectIds
+        val subjectNames = allSubjs.filter { it.id in validIds }.joinToString(", ") { "${it.id} (${it.nameEn})" }
+            .ifBlank { "general (General Syllabus)" }
+
+        val avoidBlock = if (avoidSummaries.isNotEmpty()) {
+            val sample = avoidSummaries.take(80).joinToString("\n- ")
+            "\n\nCRITICAL — DO NOT repeat or paraphrase any of these existing questions:\n- $sample"
+        } else ""
+
+        val focusLine = if (topicFocus.isNotBlank()) "Focus strictly on: $topicFocus."
+        else "Cover high-yield exam topics authentic to the Bangladesh **$trackTitle** exam syllabus."
+
+        val prompt = """
+You are a senior Bangladesh competitive exam question setter for **$trackTitle**.
+Generate exactly $count BRAND-NEW, factually accurate, bilingual multiple-choice questions strictly tailored to **$trackTitle**.
+
+Target Subject(s): $subjectNames
+Difficulty: ${difficulty.name}
+Language emphasis: ${if (language == AppLanguage.BN) "Bangla primary (with accurate English version)" else "English primary (with accurate Bangla version)"}
+$focusLine
+$avoidBlock
+
+Return a JSON array of exactly $count objects. Every object MUST include:
+- actId: exact matching subject ID from [$subjectNames]
+- examTag: "$trackTitle"
+- topicEn, topicBn
+- questionEn, questionBn (clear, unambiguous MCQ)
+- optionsEn: array of exactly 4 distinct plausible options
+- optionsBn: array of exactly 4 matching Bangla options
+- correctIndex: integer 0..3
+- reference: concise citation/topic tag
+- explanationEn, explanationBn: clear concise explanation.
+""".trimIndent()
+
+        return callGeminiStructured(
+            apiKey = cleanKey,
+            prompt = prompt,
+            fallbackActId = validIds.firstOrNull() ?: allSubjs.firstOrNull()?.id ?: "general",
+            track = ExamTrack.CUSTOM_JOBS,
+            customTrack = customTrack
+        )
+    }
+
     suspend fun generateFromBareActText(
         apiKey: String,
         targetActId: String,
@@ -312,7 +446,8 @@ Return a JSON array of exactly $count objects. Every object MUST include:
         difficulty: DifficultyLevel,
         avoidSummaries: List<String>,
         track: ExamTrack = ExamTrack.BAR_COUNCIL,
-        bankCategory: String = ""
+        bankCategory: String = "",
+        customTrack: CustomJobTrack? = null
     ): AiGenResult = withContext(Dispatchers.IO) {
         val cleanKey = apiKey.trim()
         if (cleanKey.isEmpty()) {
@@ -322,13 +457,13 @@ Return a JSON array of exactly $count objects. Every object MUST include:
             )
         }
         val isBank = track == ExamTrack.BANK_JOB
-        val unitName = BcsRegistry.findUnitAnywhere(targetActId)?.nameEn ?: targetActId
+        val unitName = BcsRegistry.findUnitAnywhere(targetActId, listOfNotNull(customTrack))?.nameEn ?: targetActId
         val safeCount = count.coerceIn(1, 25)
         val trimmedText = bareActExcerpt.trim().take(18000)
         if (trimmedText.length < 25) {
             return@withContext AiGenResult.Error(
                 if (isBank) "Please upload a Bank Job PDF or paste question/study text first."
-                else "Please upload a Bare Act PDF or paste at least a short section text first."
+                else "Please upload a PDF or paste at least a short study text excerpt first."
             )
         }
         val avoidLine = if (avoidSummaries.isNotEmpty()) {
@@ -388,8 +523,9 @@ Return a JSON array of exactly $safeCount objects, each with:
             apiKey = cleanKey,
             prompt = prompt,
             fallbackActId = targetActId,
-            track = if (isBank) ExamTrack.BANK_JOB else ExamTrack.BAR_COUNCIL,
-            defaultBankCategory = bankCatId
+            track = track,
+            defaultBankCategory = bankCatId,
+            customTrack = customTrack
         )
     }
 
@@ -398,7 +534,8 @@ Return a JSON array of exactly $safeCount objects, each with:
         prompt: String,
         fallbackActId: String,
         track: ExamTrack,
-        defaultBankCategory: String = BankCategory.COMBINED_BANK.id
+        defaultBankCategory: String = BankCategory.COMBINED_BANK.id,
+        customTrack: CustomJobTrack? = null
     ): AiGenResult {
         var conn: HttpURLConnection? = null
         return try {
@@ -482,6 +619,8 @@ Return a JSON array of exactly $safeCount objects, each with:
             val validIds = when (track) {
                 ExamTrack.BCS_PRELIM -> BcsRegistry.allSubjectIds
                 ExamTrack.BANK_JOB -> BankRegistry.allSubjectIds
+                ExamTrack.POLICE_SI -> PoliceSiRegistry.allSubjectIds
+                ExamTrack.CUSTOM_JOBS -> customTrack?.subjects?.map { it.id }?.toSet().orEmpty()
                 ExamTrack.BAR_COUNCIL -> ActsRegistry.allActs.map { it.id }.toSet()
             }
             val out = mutableListOf<McqQuestion>()
@@ -497,6 +636,7 @@ Return a JSON array of exactly $safeCount objects, each with:
                     rawAct in validIds -> rawAct
                     track == ExamTrack.BCS_PRELIM -> BcsRegistry.classifySubject(rawAct, qEn)
                     track == ExamTrack.BANK_JOB -> BankRegistry.classifySubject(rawAct, qEn)
+                    track == ExamTrack.POLICE_SI -> PoliceSiRegistry.classifySubject(rawAct, qEn)
                     else -> fallbackActId
                 }
                 val batchLabel = if (track == ExamTrack.BCS_PRELIM) {
@@ -506,27 +646,38 @@ Return a JSON array of exactly $safeCount objects, each with:
                     val rawCat = o.optString("bankCategory", defaultBankCategory)
                     if (rawCat.isNotBlank()) BankRegistry.classifyCategory(rawCat) else defaultBankCategory
                 } else ""
-                val examTag = if (track == ExamTrack.BANK_JOB) {
-                    o.optString("examTag", "AI Bank Pattern").ifBlank { "AI Bank Pattern" }
-                } else ""
+                val examTag = when (track) {
+                    ExamTrack.BANK_JOB -> o.optString("examTag", "AI Bank Pattern").ifBlank { "AI Bank Pattern" }
+                    ExamTrack.POLICE_SI -> o.optString("examTag", "Police SI").ifBlank { "Police SI" }
+                    ExamTrack.CUSTOM_JOBS -> o.optString("examTag", customTrack?.shortEn ?: "Govt Job").ifBlank { customTrack?.shortEn ?: "Govt Job" }
+                    else -> ""
+                }
                 val idPrefix = when (track) {
                     ExamTrack.BCS_PRELIM -> "ai_bcs_"
                     ExamTrack.BANK_JOB -> "ai_bank_"
+                    ExamTrack.POLICE_SI -> "ai_psi_"
+                    ExamTrack.CUSTOM_JOBS -> "ai_job_"
                     ExamTrack.BAR_COUNCIL -> "ai_"
                 }
                 val defaultTopicEn = when (track) {
                     ExamTrack.BCS_PRELIM -> "BCS AI"
                     ExamTrack.BANK_JOB -> "Bank Job AI"
+                    ExamTrack.POLICE_SI -> "Police SI AI"
+                    ExamTrack.CUSTOM_JOBS -> customTrack?.shortEn ?: "Govt Job AI"
                     ExamTrack.BAR_COUNCIL -> "Bare Act AI"
                 }
                 val defaultTopicBn = when (track) {
                     ExamTrack.BCS_PRELIM -> "বিসিএস AI"
                     ExamTrack.BANK_JOB -> "ব্যাংক জব AI"
+                    ExamTrack.POLICE_SI -> "পুলিশ এসআই AI"
+                    ExamTrack.CUSTOM_JOBS -> customTrack?.shortBn ?: "চাকরি প্রস্তুতি AI"
                     ExamTrack.BAR_COUNCIL -> "মূল আইন AI"
                 }
                 val defaultRef = when (track) {
                     ExamTrack.BCS_PRELIM -> "BCS Pattern"
                     ExamTrack.BANK_JOB -> "Bank Job Pattern"
+                    ExamTrack.POLICE_SI -> "Police SI Pattern"
+                    ExamTrack.CUSTOM_JOBS -> customTrack?.nameEn ?: "Govt Job Pattern"
                     ExamTrack.BAR_COUNCIL -> "Bare Act"
                 }
                 out.add(

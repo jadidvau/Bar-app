@@ -1,6 +1,9 @@
 package com.example.data
 
 import com.example.data.bank.BankRegistry
+import com.example.data.jobs.MoreJobsRegistry
+import com.example.data.police_si.PoliceSiRegistry
+import com.example.model.CustomJobTrack
 import com.example.model.ExamTrack
 import com.example.model.LawAct
 
@@ -92,13 +95,19 @@ object BcsRegistry {
 
     fun findById(id: String): LawAct? = allSubjects.find { it.id == id }
 
-    fun findUnitAnywhere(id: String): LawAct? =
-        ActsRegistry.findById(id) ?: findById(id) ?: BankRegistry.findById(id)
+    fun findUnitAnywhere(id: String, userCustomTracks: List<CustomJobTrack> = emptyList()): LawAct? =
+        ActsRegistry.findById(id)
+            ?: findById(id)
+            ?: BankRegistry.findById(id)
+            ?: PoliceSiRegistry.findById(id)
+            ?: MoreJobsRegistry.findSubjectAnywhere(id, userCustomTracks)
 
-    fun unitsForTrack(track: ExamTrack): List<LawAct> = when (track) {
+    fun unitsForTrack(track: ExamTrack, customTrack: CustomJobTrack? = null): List<LawAct> = when (track) {
         ExamTrack.BAR_COUNCIL -> ActsRegistry.allActs
         ExamTrack.BCS_PRELIM -> allSubjects
         ExamTrack.BANK_JOB -> BankRegistry.allSubjects
+        ExamTrack.POLICE_SI -> PoliceSiRegistry.allSubjects
+        ExamTrack.CUSTOM_JOBS -> customTrack?.subjects ?: MoreJobsRegistry.templateTracks.first().subjects
     }
 
     fun classifySubject(rawSubject: String, questionHint: String = ""): String {

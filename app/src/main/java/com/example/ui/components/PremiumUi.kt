@@ -746,21 +746,11 @@ fun BrandedSplashOverlay(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.padding(32.dp)
             ) {
-                Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = Color(0xFF101C32),
-                    border = BorderStroke(1.5.dp, Color(0xFFE5B85B).copy(alpha = 0.7f)),
-                    modifier = Modifier.size(84.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Rounded.Gavel,
-                            contentDescription = null,
-                            tint = Color(0xFFE5B85B),
-                            modifier = Modifier.size(44.dp)
-                        )
-                    }
-                }
+                AppLogo(
+                    size = 92.dp,
+                    animatedGlow = true,
+                    useRasterHighDetail = true
+                )
                 Text(
                     text = strings.appName,
                     style = MaterialTheme.typography.headlineMedium,

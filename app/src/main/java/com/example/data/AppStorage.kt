@@ -2,12 +2,15 @@ package com.example.data
 
 import android.content.Context
 import com.example.data.bank.BankRegistry
+import com.example.data.police_si.PoliceSiRegistry
 import com.example.model.AppLanguage
 import com.example.model.AttemptQuestionRecord
 import com.example.model.BankCategory
+import com.example.model.CustomJobTrack
 import com.example.model.ExamAttempt
 import com.example.model.ExamMode
 import com.example.model.ExamTrack
+import com.example.model.LawAct
 import com.example.model.McqQuestion
 import org.json.JSONArray
 import org.json.JSONObject
@@ -25,6 +28,11 @@ class AppStorage(private val context: Context) {
     private val bankHistoryFile = File(context.filesDir, "bank_history.json")
     private val bankSeenIdsFile = File(context.filesDir, "bank_seen_ids.txt")
     private val bankSeenFpsFile = File(context.filesDir, "bank_seen_fps.txt")
+    private val policeSiQuestionsFile = File(context.filesDir, "police_si_questions.json")
+    private val policeSiHistoryFile = File(context.filesDir, "police_si_history.json")
+    private val policeSiSeenIdsFile = File(context.filesDir, "police_si_seen_ids.txt")
+    private val policeSiSeenFpsFile = File(context.filesDir, "police_si_seen_fps.txt")
+    private val customJobTracksFile = File(context.filesDir, "custom_job_tracks.json")
     private val lastPdfTextFile = File(context.filesDir, "last_pdf_text.txt")
 
     fun loadDarkMode(): Boolean = prefs.getBoolean("dark_mode", false)
@@ -66,6 +74,32 @@ class AppStorage(private val context: Context) {
 
     fun loadBankSeenFingerprints(): Set<String> = readLinesAsSet(bankSeenFpsFile)
     fun saveBankSeenFingerprints(fps: Set<String>) = writeSetAsLines(bankSeenFpsFile, fps)
+
+    // Large-capacity file-backed sets for Police SI track
+    fun loadPoliceSiSeenQuestions(): Set<String> = readLinesAsSet(policeSiSeenIdsFile)
+    fun savePoliceSiSeenQuestions(ids: Set<String>) = writeSetAsLines(policeSiSeenIdsFile, ids)
+
+    fun loadPoliceSiSeenFingerprints(): Set<String> = readLinesAsSet(policeSiSeenFpsFile)
+    fun savePoliceSiSeenFingerprints(fps: Set<String>) = writeSetAsLines(policeSiSeenFpsFile, fps)
+
+    // Per-custom-track isolated persistence under More Jobs Hub
+    fun loadActiveCustomJobId(): String = prefs.getString("active_custom_job_id", "bjs_judge") ?: "bjs_judge"
+    fun saveActiveCustomJobId(id: String) = prefs.edit().putString("active_custom_job_id", id).apply()
+
+    private fun safeTrackKey(trackId: String): String =
+        trackId.replace(Regex("""[^a-zA-Z0-9_-]"""), "_").ifBlank { "custom" }
+
+    fun loadCustomJobSeenQuestions(trackId: String): Set<String> =
+        readLinesAsSet(File(context.filesDir, "job_${safeTrackKey(trackId)}_seen_ids.txt"))
+
+    fun saveCustomJobSeenQuestions(trackId: String, ids: Set<String>) =
+        writeSetAsLines(File(context.filesDir, "job_${safeTrackKey(trackId)}_seen_ids.txt"), ids)
+
+    fun loadCustomJobSeenFingerprints(trackId: String): Set<String> =
+        readLinesAsSet(File(context.filesDir, "job_${safeTrackKey(trackId)}_seen_fps.txt"))
+
+    fun saveCustomJobSeenFingerprints(trackId: String, fps: Set<String>) =
+        writeSetAsLines(File(context.filesDir, "job_${safeTrackKey(trackId)}_seen_fps.txt"), fps)
 
     fun loadBcsLastSyncMillis(): Long = prefs.getLong("bcs_last_sync_millis", 0L)
     fun saveBcsLastSyncMillis(ts: Long) = prefs.edit().putLong("bcs_last_sync_millis", ts).apply()
@@ -115,6 +149,117 @@ class AppStorage(private val context: Context) {
         }
     }
 
+    fun loadPoliceSiQuestions(): List<McqQuestion> = runCatching {
+        if (!policeSiQuestionsFile.exists()) return emptyList()
+        parseQuestionsJson(policeSiQuestionsFile.readText(Charsets.UTF_8), markCustom = true, defaultTrack = ExamTrack.POLICE_SI)
+    }.getOrDefault(emptyList())
+
+    fun savePoliceSiQuestions(list: List<McqQuestion>) {
+        runCatching {
+            policeSiQuestionsFile.writeText(exportQuestionsToJson(list, pretty = false), Charsets.UTF_8)
+        }
+    }
+
+    fun loadCustomJobQuestions(trackId: String, customTrack: CustomJobTrack? = null): List<McqQuestion> = runCatching {
+        val file = File(context.filesDir, "job_${safeTrackKey(trackId)}_questions.json")
+        if (!file.exists()) return emptyList()
+        parseQuestionsJson(
+            rawJson = file.readText(Charsets.UTF_8),
+            markCustom = true,
+            defaultTrack = ExamTrack.CUSTOM_JOBS,
+            customTrack = customTrack
+        )
+    }.getOrDefault(emptyList())
+
+    fun saveCustomJobQuestions(trackId: String, list: List<McqQuestion>) {
+        runCatching {
+            val file = File(context.filesDir, "job_${safeTrackKey(trackId)}_questions.json")
+            file.writeText(exportQuestionsToJson(list, pretty = false), Charsets.UTF_8)
+        }
+    }
+
+    fun loadCustomJobTracks(): List<CustomJobTrack> = runCatching {
+        if (!customJobTracksFile.exists()) return emptyList()
+        val arr = JSONArray(customJobTracksFile.readText(Charsets.UTF_8))
+        val out = mutableListOf<CustomJobTrack>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val subjArr = o.optJSONArray("subjects") ?: JSONArray()
+            val subjects = mutableListOf<LawAct>()
+            for (j in 0 until subjArr.length()) {
+                val s = subjArr.optJSONObject(j) ?: continue
+                subjects.add(
+                    LawAct(
+                        id = s.getString("id"),
+                        shortCode = s.optString("shortCode", s.getString("nameEn").take(10)),
+                        nameEn = s.getString("nameEn"),
+                        nameBn = s.optString("nameBn", s.getString("nameEn")),
+                        year = 0,
+                        marksWeight = s.optInt("marksWeight", 20)
+                    )
+                )
+            }
+            if (subjects.isEmpty()) continue
+            out.add(
+                CustomJobTrack(
+                    id = o.getString("id"),
+                    nameEn = o.getString("nameEn"),
+                    nameBn = o.optString("nameBn", o.getString("nameEn")),
+                    shortEn = o.optString("shortEn", o.getString("nameEn").take(10)),
+                    shortBn = o.optString("shortBn", o.optString("nameBn", o.getString("nameEn")).take(10)),
+                    descriptionEn = o.optString("descriptionEn", "Custom Exam Track"),
+                    descriptionBn = o.optString("descriptionBn", "কাস্টম পরীক্ষার ট্র্যাক"),
+                    subjects = subjects,
+                    defaultQuestions = o.optInt("defaultQuestions", 50),
+                    defaultTimerMins = o.optInt("defaultTimerMins", 40),
+                    negativePenalty = o.optDouble("negativePenalty", 0.25),
+                    isTemplate = false
+                )
+            )
+        }
+        out
+    }.getOrDefault(emptyList())
+
+    fun saveCustomJobTracks(tracks: List<CustomJobTrack>) {
+        runCatching {
+            val arr = JSONArray()
+            tracks.filter { !it.isTemplate }.forEach { t ->
+                val o = JSONObject()
+                o.put("id", t.id)
+                o.put("nameEn", t.nameEn)
+                o.put("nameBn", t.nameBn)
+                o.put("shortEn", t.shortEn)
+                o.put("shortBn", t.shortBn)
+                o.put("descriptionEn", t.descriptionEn)
+                o.put("descriptionBn", t.descriptionBn)
+                o.put("defaultQuestions", t.defaultQuestions)
+                o.put("defaultTimerMins", t.defaultTimerMins)
+                o.put("negativePenalty", t.negativePenalty)
+                val sa = JSONArray()
+                t.subjects.forEach { s ->
+                    sa.put(JSONObject().apply {
+                        put("id", s.id)
+                        put("shortCode", s.shortCode)
+                        put("nameEn", s.nameEn)
+                        put("nameBn", s.nameBn)
+                        put("marksWeight", s.marksWeight)
+                    })
+                }
+                o.put("subjects", sa)
+                arr.put(o)
+            }
+            customJobTracksFile.writeText(arr.toString(), Charsets.UTF_8)
+        }
+    }
+
+    fun deleteCustomJobFiles(trackId: String) {
+        val k = safeTrackKey(trackId)
+        runCatching { File(context.filesDir, "job_${k}_questions.json").delete() }
+        runCatching { File(context.filesDir, "job_${k}_history.json").delete() }
+        runCatching { File(context.filesDir, "job_${k}_seen_ids.txt").delete() }
+        runCatching { File(context.filesDir, "job_${k}_seen_fps.txt").delete() }
+    }
+
     fun loadHistory(): List<ExamAttempt> = loadHistoryFromFile(examHistoryFile, ExamTrack.BAR_COUNCIL)
     fun saveHistory(history: List<ExamAttempt>) = saveHistoryToFile(examHistoryFile, history)
 
@@ -123,6 +268,15 @@ class AppStorage(private val context: Context) {
 
     fun loadBankHistory(): List<ExamAttempt> = loadHistoryFromFile(bankHistoryFile, ExamTrack.BANK_JOB)
     fun saveBankHistory(history: List<ExamAttempt>) = saveHistoryToFile(bankHistoryFile, history)
+
+    fun loadPoliceSiHistory(): List<ExamAttempt> = loadHistoryFromFile(policeSiHistoryFile, ExamTrack.POLICE_SI)
+    fun savePoliceSiHistory(history: List<ExamAttempt>) = saveHistoryToFile(policeSiHistoryFile, history)
+
+    fun loadCustomJobHistory(trackId: String): List<ExamAttempt> =
+        loadHistoryFromFile(File(context.filesDir, "job_${safeTrackKey(trackId)}_history.json"), ExamTrack.CUSTOM_JOBS)
+
+    fun saveCustomJobHistory(trackId: String, history: List<ExamAttempt>) =
+        saveHistoryToFile(File(context.filesDir, "job_${safeTrackKey(trackId)}_history.json"), history)
 
     private fun loadHistoryFromFile(file: File, defaultTrack: ExamTrack): List<ExamAttempt> = runCatching {
         if (!file.exists()) return emptyList()
@@ -261,7 +415,8 @@ class AppStorage(private val context: Context) {
     fun parseQuestionsJson(
         rawJson: String,
         markCustom: Boolean = true,
-        defaultTrack: ExamTrack = ExamTrack.BAR_COUNCIL
+        defaultTrack: ExamTrack = ExamTrack.BAR_COUNCIL,
+        customTrack: CustomJobTrack? = null
     ): List<McqQuestion> {
         val trimmed = rawJson.trim()
         val arr = if (trimmed.startsWith("[")) JSONArray(trimmed)
@@ -275,6 +430,8 @@ class AppStorage(private val context: Context) {
         val validBarIds = ActsRegistry.allActs.map { it.id }.toSet()
         val validBcsIds = BcsRegistry.allSubjectIds
         val validBankIds = BankRegistry.allSubjectIds
+        val validPoliceIds = PoliceSiRegistry.allSubjectIds
+        val validCustomIds = customTrack?.subjects?.map { it.id }?.toSet().orEmpty()
         val result = mutableListOf<McqQuestion>()
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
@@ -291,6 +448,8 @@ class AppStorage(private val context: Context) {
             val actId = when (track) {
                 ExamTrack.BCS_PRELIM -> if (actIdRaw in validBcsIds) actIdRaw else BcsRegistry.classifySubject(actIdRaw, qEn)
                 ExamTrack.BANK_JOB -> if (actIdRaw in validBankIds) actIdRaw else BankRegistry.classifySubject(actIdRaw, qEn)
+                ExamTrack.POLICE_SI -> if (actIdRaw in validPoliceIds) actIdRaw else PoliceSiRegistry.classifySubject(actIdRaw, qEn)
+                ExamTrack.CUSTOM_JOBS -> if (actIdRaw in validCustomIds) actIdRaw else (customTrack?.subjects?.firstOrNull()?.id ?: actIdRaw.ifBlank { "general" })
                 ExamTrack.BAR_COUNCIL -> if (actIdRaw in validBarIds) actIdRaw else "cpc_1908"
             }
             val rawBankCat = o.optString("bankCategory", o.optString("bank_category", "")).trim()
@@ -331,7 +490,11 @@ class AppStorage(private val context: Context) {
      * Parses simple CSV backup files with columns:
      * question, optionA, optionB, optionC, optionD, answer(0-3 or A-D), explanation, subject/actId, batch/reference
      */
-    fun parseQuestionsCsv(rawCsv: String, defaultTrack: ExamTrack): List<McqQuestion> {
+    fun parseQuestionsCsv(
+        rawCsv: String,
+        defaultTrack: ExamTrack,
+        customTrack: CustomJobTrack? = null
+    ): List<McqQuestion> {
         val lines = rawCsv.lines().map { it.trim() }.filter { it.isNotEmpty() }
         if (lines.isEmpty()) return emptyList()
         val firstLower = lines.first().lowercase()
@@ -362,6 +525,13 @@ class AppStorage(private val context: Context) {
             val actId = when (defaultTrack) {
                 ExamTrack.BCS_PRELIM -> BcsRegistry.classifySubject(rawUnit, qText)
                 ExamTrack.BANK_JOB -> BankRegistry.classifySubject(rawUnit, qText)
+                ExamTrack.POLICE_SI -> PoliceSiRegistry.classifySubject(rawUnit, qText)
+                ExamTrack.CUSTOM_JOBS -> {
+                    val match = customTrack?.subjects?.firstOrNull {
+                        it.id.equals(rawUnit, ignoreCase = true) || it.nameEn.contains(rawUnit, ignoreCase = true) && rawUnit.isNotBlank()
+                    }
+                    match?.id ?: customTrack?.subjects?.firstOrNull()?.id ?: "general"
+                }
                 ExamTrack.BAR_COUNCIL -> if (rawUnit in validBarIds) rawUnit else "cpc_1908"
             }
             val bankCat = if (defaultTrack == ExamTrack.BANK_JOB) {
