@@ -9,6 +9,7 @@ import com.example.model.DifficultyLevel
 import com.example.model.ExamTrack
 import com.example.model.McqQuestion
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -29,6 +30,16 @@ sealed class ExplainResult {
     data class Error(val message: String, val isMissingKey: Boolean = false) : ExplainResult()
 }
 
+sealed class ApiKeyTestResult {
+    data class Success(val modelUsed: String) : ApiKeyTestResult()
+    data class Error(val message: String) : ApiKeyTestResult()
+}
+
+private sealed class RawGeminiResponse {
+    data class Ok(val text: String, val modelUsed: String) : RawGeminiResponse()
+    data class Fail(val message: String, val httpCode: Int = -1) : RawGeminiResponse()
+}
+
 object GeminiMcqGenerator {
     const val DEFAULT_MODEL = "gemini-3.5-flash-lite"
     val PRESET_MODELS = listOf(
@@ -42,8 +53,139 @@ object GeminiMcqGenerator {
         return cleaned.ifBlank { DEFAULT_MODEL }
     }
 
+    fun buildFallbackChain(selectedModel: String): List<String> =
+        listOf(
+            normalizeModelId(selectedModel),
+            "gemini-3.5-flash-lite",
+            "gemini-3.5-flash",
+            "gemini-3.5-pro"
+        ).distinct()
+
     private fun buildEndpoint(model: String): String =
         "https://generativelanguage.googleapis.com/v1beta/models/${normalizeModelId(model)}:generateContent"
+
+    private fun isRetryableFallbackError(httpCode: Int, message: String): Boolean {
+        if (httpCode == 503 || httpCode == 429 || httpCode == 404) return true
+        val lower = message.lowercase()
+        return lower.contains("high demand") ||
+            lower.contains("overloaded") ||
+            lower.contains("temporarily unavailable") ||
+            lower.contains("not found") ||
+            lower.contains("deprecated") ||
+            lower.contains("resource exhausted") ||
+            lower.contains("unavailable")
+    }
+
+    private suspend fun postWithFallback(
+        apiKey: String,
+        selectedModel: String,
+        bodyJson: String,
+        readTimeoutMs: Int,
+        onModelSwitch: ((String) -> Unit)? = null
+    ): RawGeminiResponse {
+        val chain = buildFallbackChain(selectedModel)
+        var lastFail = RawGeminiResponse.Fail("Network error contacting Gemini API.")
+        for ((idx, candidateModel) in chain.withIndex()) {
+            val resp = postSingleModel(apiKey, candidateModel, bodyJson, readTimeoutMs)
+            when (resp) {
+                is RawGeminiResponse.Ok -> return resp
+                is RawGeminiResponse.Fail -> {
+                    lastFail = resp
+                    val hasNext = idx < chain.lastIndex
+                    if (hasNext && isRetryableFallbackError(resp.httpCode, resp.message)) {
+                        val nextModel = chain[idx + 1]
+                        onModelSwitch?.invoke("Server busy — switching to backup model ($nextModel)...")
+                        delay(1200L)
+                        continue
+                    }
+                    return resp
+                }
+            }
+        }
+        return lastFail
+    }
+
+    private fun postSingleModel(
+        apiKey: String,
+        model: String,
+        bodyJson: String,
+        readTimeoutMs: Int
+    ): RawGeminiResponse {
+        var conn: HttpURLConnection? = null
+        return try {
+            val url = URL("${buildEndpoint(model)}?key=$apiKey")
+            conn = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 20000
+                readTimeout = readTimeoutMs
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+            }
+            OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
+                writer.write(bodyJson)
+                writer.flush()
+            }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val rawResp = if (stream != null) {
+                BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { it.readText() }
+            } else {
+                ""
+            }
+            if (code !in 200..299) {
+                val errMsg = runCatching {
+                    JSONObject(rawResp).getJSONObject("error").getString("message")
+                }.getOrDefault("Gemini API error (HTTP $code)")
+                return RawGeminiResponse.Fail(message = errMsg, httpCode = code)
+            }
+            val root = JSONObject(rawResp)
+            val text = root.getJSONArray("candidates")
+                .getJSONObject(0)
+                .getJSONObject("content")
+                .getJSONArray("parts")
+                .getJSONObject(0)
+                .getString("text")
+                .trim()
+            RawGeminiResponse.Ok(text = text, modelUsed = model)
+        } catch (e: Exception) {
+            RawGeminiResponse.Fail(
+                message = e.localizedMessage ?: "Network error contacting Gemini API. Check connection and API key.",
+                httpCode = -1
+            )
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    suspend fun testApiKey(
+        apiKey: String,
+        selectedModel: String = DEFAULT_MODEL,
+        onModelSwitch: ((String) -> Unit)? = null
+    ): ApiKeyTestResult = withContext(Dispatchers.IO) {
+        val cleanKey = apiKey.trim()
+        if (cleanKey.isEmpty()) {
+            return@withContext ApiKeyTestResult.Error("Please enter a Gemini API key first.")
+        }
+        val body = JSONObject().apply {
+            put("contents", JSONArray().put(
+                JSONObject().put("parts", JSONArray().put(JSONObject().put("text", "Reply with OK")))
+            ))
+            put("generationConfig", JSONObject().apply {
+                put("maxOutputTokens", 8)
+                put("temperature", 0.0)
+            })
+        }
+        when (val resp = postWithFallback(
+            apiKey = cleanKey,
+            selectedModel = selectedModel,
+            bodyJson = body.toString(),
+            readTimeoutMs = 20000,
+            onModelSwitch = onModelSwitch
+        )) {
+            is RawGeminiResponse.Ok -> ApiKeyTestResult.Success(modelUsed = resp.modelUsed)
+            is RawGeminiResponse.Fail -> ApiKeyTestResult.Error(resp.message)
+        }
+    }
 
     suspend fun generateAutoAddQuestions(
         apiKey: String,
@@ -57,7 +199,8 @@ object GeminiMcqGenerator {
         bankCategory: String = "",
         customTrack: CustomJobTrack? = null,
         model: String = DEFAULT_MODEL,
-        onBatchProgress: ((Int, Int) -> Unit)? = null
+        onBatchProgress: ((Int, Int) -> Unit)? = null,
+        onModelSwitch: ((String) -> Unit)? = null
     ): AiGenResult = withContext(Dispatchers.IO) {
         val resolvedModel = normalizeModelId(model)
         val cleanKey = apiKey.trim()
@@ -85,7 +228,8 @@ object GeminiMcqGenerator {
                     count = batchCount,
                     difficulty = difficulty,
                     language = language,
-                    avoidSummaries = dynamicAvoid
+                    avoidSummaries = dynamicAvoid,
+                    onModelSwitch = onModelSwitch
                 )
                 ExamTrack.BANK_JOB -> generateBankBatch(
                     cleanKey = cleanKey,
@@ -96,7 +240,8 @@ object GeminiMcqGenerator {
                     count = batchCount,
                     difficulty = difficulty,
                     language = language,
-                    avoidSummaries = dynamicAvoid
+                    avoidSummaries = dynamicAvoid,
+                    onModelSwitch = onModelSwitch
                 )
                 ExamTrack.POLICE_SI -> generatePoliceSiBatch(
                     cleanKey = cleanKey,
@@ -106,7 +251,8 @@ object GeminiMcqGenerator {
                     count = batchCount,
                     difficulty = difficulty,
                     language = language,
-                    avoidSummaries = dynamicAvoid
+                    avoidSummaries = dynamicAvoid,
+                    onModelSwitch = onModelSwitch
                 )
                 ExamTrack.CUSTOM_JOBS -> generateCustomJobBatch(
                     cleanKey = cleanKey,
@@ -117,7 +263,8 @@ object GeminiMcqGenerator {
                     count = batchCount,
                     difficulty = difficulty,
                     language = language,
-                    avoidSummaries = dynamicAvoid
+                    avoidSummaries = dynamicAvoid,
+                    onModelSwitch = onModelSwitch
                 )
                 ExamTrack.BAR_COUNCIL -> generateBarCouncilBatch(
                     cleanKey = cleanKey,
@@ -127,7 +274,8 @@ object GeminiMcqGenerator {
                     count = batchCount,
                     difficulty = difficulty,
                     language = language,
-                    avoidSummaries = dynamicAvoid
+                    avoidSummaries = dynamicAvoid,
+                    onModelSwitch = onModelSwitch
                 )
             }
 
@@ -166,7 +314,8 @@ object GeminiMcqGenerator {
         track: ExamTrack = ExamTrack.BAR_COUNCIL,
         bankCategory: String = "",
         customTrack: CustomJobTrack? = null,
-        model: String = DEFAULT_MODEL
+        model: String = DEFAULT_MODEL,
+        onModelSwitch: ((String) -> Unit)? = null
     ): AiGenResult = generateAutoAddQuestions(
         apiKey = apiKey,
         track = track,
@@ -178,10 +327,11 @@ object GeminiMcqGenerator {
         avoidSummaries = avoidSummaries,
         bankCategory = bankCategory,
         customTrack = customTrack,
-        model = model
+        model = model,
+        onModelSwitch = onModelSwitch
     )
 
-    private fun generateBarCouncilBatch(
+    private suspend fun generateBarCouncilBatch(
         cleanKey: String,
         model: String,
         actIds: Set<String>,
@@ -189,7 +339,8 @@ object GeminiMcqGenerator {
         count: Int,
         difficulty: DifficultyLevel,
         language: AppLanguage,
-        avoidSummaries: List<String>
+        avoidSummaries: List<String>,
+        onModelSwitch: ((String) -> Unit)? = null
     ): AiGenResult {
         val validIds = if (actIds.isEmpty()) ActsRegistry.allActs.map { it.id }.toSet() else actIds
         val actNames = validIds.mapNotNull { id ->
@@ -233,11 +384,12 @@ Return a JSON array of exactly $count objects. Every object MUST include:
             model = model,
             prompt = prompt,
             fallbackActId = validIds.firstOrNull() ?: "cpc_1908",
-            track = ExamTrack.BAR_COUNCIL
+            track = ExamTrack.BAR_COUNCIL,
+            onModelSwitch = onModelSwitch
         )
     }
 
-    private fun generateBcsBatch(
+    private suspend fun generateBcsBatch(
         cleanKey: String,
         model: String,
         subjectIds: Set<String>,
@@ -245,7 +397,8 @@ Return a JSON array of exactly $count objects. Every object MUST include:
         count: Int,
         difficulty: DifficultyLevel,
         language: AppLanguage,
-        avoidSummaries: List<String>
+        avoidSummaries: List<String>,
+        onModelSwitch: ((String) -> Unit)? = null
     ): AiGenResult {
         val validIds = if (subjectIds.isEmpty()) BcsRegistry.allSubjectIds else subjectIds
         val subjectNames = validIds.mapNotNull { id ->
@@ -290,11 +443,12 @@ Return a JSON array of exactly $count objects. Every object MUST include:
             model = model,
             prompt = prompt,
             fallbackActId = validIds.firstOrNull() ?: "bcs_bd_affairs",
-            track = ExamTrack.BCS_PRELIM
+            track = ExamTrack.BCS_PRELIM,
+            onModelSwitch = onModelSwitch
         )
     }
 
-    private fun generateBankBatch(
+    private suspend fun generateBankBatch(
         cleanKey: String,
         model: String,
         subjectIds: Set<String>,
@@ -303,7 +457,8 @@ Return a JSON array of exactly $count objects. Every object MUST include:
         count: Int,
         difficulty: DifficultyLevel,
         language: AppLanguage,
-        avoidSummaries: List<String>
+        avoidSummaries: List<String>,
+        onModelSwitch: ((String) -> Unit)? = null
     ): AiGenResult {
         val validIds = if (subjectIds.isEmpty()) BankRegistry.allSubjectIds else subjectIds
         val subjectNames = validIds.mapNotNull { id ->
@@ -356,11 +511,12 @@ Return a JSON array of exactly $count objects. Every object MUST include:
             prompt = prompt,
             fallbackActId = validIds.firstOrNull() ?: "bank_gk",
             track = ExamTrack.BANK_JOB,
-            defaultBankCategory = categoryObj?.id ?: BankCategory.COMBINED_BANK.id
+            defaultBankCategory = categoryObj?.id ?: BankCategory.COMBINED_BANK.id,
+            onModelSwitch = onModelSwitch
         )
     }
 
-    private fun generatePoliceSiBatch(
+    private suspend fun generatePoliceSiBatch(
         cleanKey: String,
         model: String,
         subjectIds: Set<String>,
@@ -368,7 +524,8 @@ Return a JSON array of exactly $count objects. Every object MUST include:
         count: Int,
         difficulty: DifficultyLevel,
         language: AppLanguage,
-        avoidSummaries: List<String>
+        avoidSummaries: List<String>,
+        onModelSwitch: ((String) -> Unit)? = null
     ): AiGenResult {
         val validIds = if (subjectIds.isEmpty()) PoliceSiRegistry.allSubjectIds else subjectIds
         val subjectNames = validIds.mapNotNull { id ->
@@ -413,11 +570,12 @@ Return a JSON array of exactly $count objects. Every object MUST include:
             model = model,
             prompt = prompt,
             fallbackActId = validIds.firstOrNull() ?: "psi_law",
-            track = ExamTrack.POLICE_SI
+            track = ExamTrack.POLICE_SI,
+            onModelSwitch = onModelSwitch
         )
     }
 
-    private fun generateCustomJobBatch(
+    private suspend fun generateCustomJobBatch(
         cleanKey: String,
         model: String,
         customTrack: CustomJobTrack?,
@@ -426,7 +584,8 @@ Return a JSON array of exactly $count objects. Every object MUST include:
         count: Int,
         difficulty: DifficultyLevel,
         language: AppLanguage,
-        avoidSummaries: List<String>
+        avoidSummaries: List<String>,
+        onModelSwitch: ((String) -> Unit)? = null
     ): AiGenResult {
         val trackTitle = customTrack?.nameEn ?: "Bangladesh Govt Job Exam"
         val allSubjs = customTrack?.subjects.orEmpty()
@@ -470,7 +629,8 @@ Return a JSON array of exactly $count objects. Every object MUST include:
             prompt = prompt,
             fallbackActId = validIds.firstOrNull() ?: allSubjs.firstOrNull()?.id ?: "general",
             track = ExamTrack.CUSTOM_JOBS,
-            customTrack = customTrack
+            customTrack = customTrack,
+            onModelSwitch = onModelSwitch
         )
     }
 
@@ -484,7 +644,8 @@ Return a JSON array of exactly $count objects. Every object MUST include:
         track: ExamTrack = ExamTrack.BAR_COUNCIL,
         bankCategory: String = "",
         customTrack: CustomJobTrack? = null,
-        model: String = DEFAULT_MODEL
+        model: String = DEFAULT_MODEL,
+        onModelSwitch: ((String) -> Unit)? = null
     ): AiGenResult = withContext(Dispatchers.IO) {
         val cleanKey = apiKey.trim()
         if (cleanKey.isEmpty()) {
@@ -563,30 +724,22 @@ Return a JSON array of exactly $safeCount objects, each with:
             fallbackActId = targetActId,
             track = track,
             defaultBankCategory = bankCatId,
-            customTrack = customTrack
+            customTrack = customTrack,
+            onModelSwitch = onModelSwitch
         )
     }
 
-    private fun callGeminiStructured(
+    private suspend fun callGeminiStructured(
         apiKey: String,
         model: String,
         prompt: String,
         fallbackActId: String,
         track: ExamTrack,
         defaultBankCategory: String = BankCategory.COMBINED_BANK.id,
-        customTrack: CustomJobTrack? = null
+        customTrack: CustomJobTrack? = null,
+        onModelSwitch: ((String) -> Unit)? = null
     ): AiGenResult {
-        var conn: HttpURLConnection? = null
         return try {
-            val url = URL("${buildEndpoint(model)}?key=$apiKey")
-            conn = (url.openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                connectTimeout = 20000
-                readTimeout = 70000
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-            }
-
             val itemSchema = JSONObject().apply {
                 put("type", "OBJECT")
                 put("properties", JSONObject().apply {
@@ -630,29 +783,16 @@ Return a JSON array of exactly $safeCount objects, each with:
                 })
             }
 
-            OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
-                writer.write(body.toString())
-                writer.flush()
+            val text = when (val resp = postWithFallback(
+                apiKey = apiKey,
+                selectedModel = model,
+                bodyJson = body.toString(),
+                readTimeoutMs = 70000,
+                onModelSwitch = onModelSwitch
+            )) {
+                is RawGeminiResponse.Ok -> resp.text
+                is RawGeminiResponse.Fail -> return AiGenResult.Error(resp.message)
             }
-
-            val code = conn.responseCode
-            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            val rawResp = BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { it.readText() }
-            if (code !in 200..299) {
-                val errMsg = runCatching {
-                    JSONObject(rawResp).getJSONObject("error").getString("message")
-                }.getOrDefault("Gemini API error (HTTP $code)")
-                return AiGenResult.Error(errMsg)
-            }
-
-            val root = JSONObject(rawResp)
-            val text = root.getJSONArray("candidates")
-                .getJSONObject(0)
-                .getJSONObject("content")
-                .getJSONArray("parts")
-                .getJSONObject(0)
-                .getString("text")
-                .trim()
 
             val arr = parseJsonArrayLenient(text)
             val validIds = when (track) {
@@ -748,8 +888,6 @@ Return a JSON array of exactly $safeCount objects, each with:
             }
         } catch (e: Exception) {
             AiGenResult.Error(e.localizedMessage ?: "Network error contacting Gemini API. Check connection and API key.")
-        } finally {
-            conn?.disconnect()
         }
     }
 
@@ -762,7 +900,8 @@ Return a JSON array of exactly $safeCount objects, each with:
         selectedIndex: Int?,
         existingReference: String,
         subjectName: String,
-        respondInBangla: Boolean
+        respondInBangla: Boolean,
+        onModelSwitch: ((String) -> Unit)? = null
     ): ExplainResult = withContext(Dispatchers.IO) {
         val cleanKey = apiKey.trim()
         if (cleanKey.isEmpty()) {
@@ -807,16 +946,7 @@ Return ONLY a JSON object with:
 - explanation: clear 3-5 sentence real conceptual explanation stating WHY the right option is correct (and if a wrong option was chosen, why it is incorrect). Do NOT write generic filler like "Collected from past year archive".
 """.trimIndent()
 
-        var conn: HttpURLConnection? = null
         try {
-            val url = URL("${buildEndpoint(model)}?key=$cleanKey")
-            conn = (url.openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                connectTimeout = 20000
-                readTimeout = 45000
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-            }
             val body = JSONObject().apply {
                 put("contents", JSONArray().put(
                     JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt)))
@@ -834,27 +964,17 @@ Return ONLY a JSON object with:
                     })
                 })
             }
-            OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
-                writer.write(body.toString())
-                writer.flush()
+            val rawText = when (val resp = postWithFallback(
+                apiKey = cleanKey,
+                selectedModel = model,
+                bodyJson = body.toString(),
+                readTimeoutMs = 45000,
+                onModelSwitch = onModelSwitch
+            )) {
+                is RawGeminiResponse.Ok -> resp.text
+                is RawGeminiResponse.Fail -> return@withContext ExplainResult.Error(resp.message)
             }
-            val code = conn.responseCode
-            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            val rawResp = BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { it.readText() }
-            if (code !in 200..299) {
-                val errMsg = runCatching {
-                    JSONObject(rawResp).getJSONObject("error").getString("message")
-                }.getOrDefault("Gemini API error (HTTP $code)")
-                return@withContext ExplainResult.Error(errMsg)
-            }
-            val root = JSONObject(rawResp)
-            val text = root.getJSONArray("candidates")
-                .getJSONObject(0)
-                .getJSONObject("content")
-                .getJSONArray("parts")
-                .getJSONObject(0)
-                .getString("text")
-                .trim()
+            val text = rawText
                 .removePrefix("```json")
                 .removePrefix("```")
                 .removeSuffix("```")
@@ -869,8 +989,6 @@ Return ONLY a JSON object with:
             }
         } catch (e: Exception) {
             ExplainResult.Error(e.localizedMessage ?: "Network error contacting Gemini API.")
-        } finally {
-            conn?.disconnect()
         }
     }
 

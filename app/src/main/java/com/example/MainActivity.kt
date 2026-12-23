@@ -344,6 +344,7 @@ fun BarCouncilApp(viewModel: PrepViewModel) {
                                                     onSetLanguage = viewModel::setLanguage,
                                                     onSetPerformanceMode = viewModel::setPerformanceMode,
                                                     onSaveApiKey = viewModel::saveGeminiApiKey,
+                                                    onTestApiKey = viewModel::testGeminiApiKey,
                                                     onClearApiKey = viewModel::clearGeminiApiKey,
                                                     onSaveGeminiModel = viewModel::saveGeminiModel,
                                                     onImportJson = viewModel::importQuestionsFromJsonUri,

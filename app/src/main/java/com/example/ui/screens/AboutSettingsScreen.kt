@@ -26,9 +26,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.NetworkCheck
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Speed
@@ -40,6 +43,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -102,6 +106,7 @@ fun AboutSettingsScreen(
     onSetLanguage: (AppLanguage) -> Unit,
     onSetPerformanceMode: (PerformanceMode) -> Unit,
     onSaveApiKey: (String) -> Unit,
+    onTestApiKey: (String) -> Unit,
     onClearApiKey: () -> Unit,
     onSaveGeminiModel: (String) -> Unit,
     onImportJson: (Uri) -> Unit,
@@ -472,7 +477,7 @@ fun AboutSettingsScreen(
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Button(
                                 onClick = { onSaveApiKey(apiKeyDraft) },
@@ -486,21 +491,94 @@ fun AboutSettingsScreen(
                                     .testTag("save_api_key_button")
                             ) {
                                 Text(
-                                    if (strings.isBn) "Key সংরক্ষণ করুন" else "Save Key",
-                                    fontWeight = FontWeight.Bold
+                                    if (strings.isBn) "Key সংরক্ষণ" else "Save Key",
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
                                 )
                             }
-                            if (state.hasGeminiKey || apiKeyDraft.isNotBlank()) {
-                                OutlinedButton(
-                                    onClick = {
-                                        apiKeyDraft = ""
-                                        onClearApiKey()
-                                    },
-                                    modifier = Modifier
-                                        .height(48.dp)
-                                        .testTag("clear_api_key_button")
+                            OutlinedButton(
+                                onClick = { onTestApiKey(apiKeyDraft) },
+                                enabled = !state.apiKeyTesting && (apiKeyDraft.isNotBlank() || state.hasGeminiKey),
+                                border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.65f)),
+                                modifier = Modifier
+                                    .weight(1.15f)
+                                    .height(48.dp)
+                                    .testTag("test_api_key_button")
+                            ) {
+                                if (state.apiKeyTesting) {
+                                    CircularProgressIndicator(
+                                        strokeWidth = 2.dp,
+                                        color = palette.accent,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                } else {
+                                    Icon(
+                                        Icons.Rounded.NetworkCheck,
+                                        contentDescription = null,
+                                        tint = palette.accent,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    if (strings.isBn) "Key টেস্ট করুন" else "Test API Key",
+                                    color = palette.accent,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        if (state.hasGeminiKey || apiKeyDraft.isNotBlank()) {
+                            OutlinedButton(
+                                onClick = {
+                                    apiKeyDraft = ""
+                                    onClearApiKey()
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("clear_api_key_button")
+                            ) {
+                                Text(if (strings.isBn) "API Key মুছে ফেলুন" else "Clear API Key", maxLines = 1)
+                            }
+                        }
+
+                        state.apiKeyTestMessage?.let { msg ->
+                            val statusColor = when (state.apiKeyTestSuccess) {
+                                true -> CorrectEmerald
+                                false -> WrongCrimson
+                                null -> palette.accent
+                            }
+                            val statusIcon = when (state.apiKeyTestSuccess) {
+                                true -> Icons.Rounded.CheckCircle
+                                false -> Icons.Rounded.ErrorOutline
+                                null -> Icons.Rounded.AutoAwesome
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = statusColor.copy(alpha = 0.12f),
+                                border = BorderStroke(1.dp, statusColor.copy(alpha = 0.42f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("api_key_test_result")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Text(if (strings.isBn) "মুছুন" else "Clear")
+                                    Icon(
+                                        imageVector = statusIcon,
+                                        contentDescription = null,
+                                        tint = statusColor,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = msg,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = statusColor
+                                    )
                                 }
                             }
                         }

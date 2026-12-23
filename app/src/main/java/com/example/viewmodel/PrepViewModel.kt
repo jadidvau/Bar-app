@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.ActsRegistry
 import com.example.data.AiGenResult
+import com.example.data.ApiKeyTestResult
 import com.example.data.AppStorage
 import com.example.data.BcsRegistry
 import com.example.data.CloudSyncResult
@@ -119,6 +120,9 @@ data class PrepUiState(
     val pdfTargetBankCategory: String = BankCategory.COMBINED_BANK.id,
     val geminiApiKey: String = "",
     val geminiModel: String = GeminiMcqGenerator.DEFAULT_MODEL,
+    val apiKeyTesting: Boolean = false,
+    val apiKeyTestMessage: String? = null,
+    val apiKeyTestSuccess: Boolean? = null,
     val performanceMode: PerformanceMode = PerformanceMode.AUTO,
     val detectedRefreshRateHz: Int = 60,
     val explainingQuestionIds: Set<String> = emptySet(),
@@ -414,6 +418,69 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun clearGeminiApiKey() = saveGeminiApiKey("")
+
+    fun testGeminiApiKey(draftKey: String) {
+        val state = _uiState.value
+        val keyToTest = draftKey.trim().ifBlank { state.geminiApiKey.trim() }
+        if (keyToTest.isEmpty()) {
+            _uiState.update {
+                it.copy(
+                    apiKeyTesting = false,
+                    apiKeyTestSuccess = false,
+                    apiKeyTestMessage = if (it.language.isBangla) {
+                        "প্রথমে একটি Gemini API Key লিখুন।"
+                    } else {
+                        "Enter a Gemini API key first."
+                    }
+                )
+            }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    apiKeyTesting = true,
+                    apiKeyTestSuccess = null,
+                    apiKeyTestMessage = if (it.language.isBangla) {
+                        "API Key পরীক্ষা করা হচ্ছে..."
+                    } else {
+                        "Testing API key with ${state.geminiModel}..."
+                    }
+                )
+            }
+            val result = GeminiMcqGenerator.testApiKey(
+                apiKey = keyToTest,
+                selectedModel = state.geminiModel,
+                onModelSwitch = { msg ->
+                    _uiState.update { it.copy(apiKeyTestMessage = msg) }
+                }
+            )
+            when (result) {
+                is ApiKeyTestResult.Success -> {
+                    _uiState.update {
+                        it.copy(
+                            apiKeyTesting = false,
+                            apiKeyTestSuccess = true,
+                            apiKeyTestMessage = if (it.language.isBangla) {
+                                "সফল! মডেল সাড়া দিয়েছে: ${result.modelUsed}"
+                            } else {
+                                "Verified! Responded using ${result.modelUsed}"
+                            }
+                        )
+                    }
+                }
+                is ApiKeyTestResult.Error -> {
+                    _uiState.update {
+                        it.copy(
+                            apiKeyTesting = false,
+                            apiKeyTestSuccess = false,
+                            apiKeyTestMessage = result.message
+                        )
+                    }
+                }
+            }
+        }
+    }
 
     fun saveGeminiModel(model: String) {
         val normalized = GeminiMcqGenerator.normalizeModelId(model)
@@ -884,6 +951,9 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
                             }
                         )
                     }
+                },
+                onModelSwitch = { msg ->
+                    _uiState.update { it.copy(autoAddStatusText = msg) }
                 }
             )
 
@@ -1317,7 +1387,10 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
                 track = cfg.track,
                 bankCategory = bankCat,
                 customTrack = if (cfg.track == ExamTrack.CUSTOM_JOBS) state.activeCustomJobTrack else null,
-                model = state.geminiModel
+                model = state.geminiModel,
+                onModelSwitch = { msg ->
+                    _uiState.update { it.copy(aiLoadingText = msg) }
+                }
             )) {
                 is AiGenResult.Success -> {
                     val freshState = _uiState.value
@@ -1941,7 +2014,10 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
             selectedIndex = record.selectedOriginalIndex,
             existingReference = record.resolvedSource,
             subjectName = unitName,
-            respondInBangla = respondInBangla
+            respondInBangla = respondInBangla,
+            onModelSwitch = { msg ->
+                _uiState.update { it.copy(statusMessage = msg) }
+            }
         )
         if (res is ExplainResult.Success) {
             cacheExplanationPermanently(
@@ -2599,7 +2675,10 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
                 track = targetTrack,
                 bankCategory = if (isBank) state.pdfTargetBankCategory else "",
                 customTrack = customJob,
-                model = state.geminiModel
+                model = state.geminiModel,
+                onModelSwitch = { msg ->
+                    _uiState.update { it.copy(aiLoadingText = msg) }
+                }
             )) {
                 is AiGenResult.Success -> {
                     val freshState = _uiState.value
