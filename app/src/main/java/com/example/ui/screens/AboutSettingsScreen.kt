@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Key
@@ -38,11 +39,16 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -69,6 +75,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.ActsRegistry
 import com.example.data.BcsRegistry
+import com.example.data.GeminiMcqGenerator
 import com.example.data.UiStrings
 import com.example.model.AppLanguage
 import com.example.model.ExamTrack
@@ -84,7 +91,7 @@ import com.example.ui.theme.LocalTrackPalette
 import com.example.ui.theme.WrongCrimson
 import com.example.viewmodel.PrepUiState
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun AboutSettingsScreen(
     state: PrepUiState,
@@ -93,6 +100,7 @@ fun AboutSettingsScreen(
     onSetLanguage: (AppLanguage) -> Unit,
     onSaveApiKey: (String) -> Unit,
     onClearApiKey: () -> Unit,
+    onSaveGeminiModel: (String) -> Unit,
     onImportJson: (Uri) -> Unit,
     onExportJson: (Uri) -> Unit,
     onResetAct: (String) -> Unit,
@@ -102,6 +110,14 @@ fun AboutSettingsScreen(
     var confirmResetAll by remember { mutableStateOf(false) }
     var apiKeyDraft by remember(state.geminiApiKey) { mutableStateOf(state.geminiApiKey) }
     var showApiKey by remember { mutableStateOf(false) }
+    val presetModels = GeminiMcqGenerator.PRESET_MODELS
+    var modelMenuExpanded by remember { mutableStateOf(false) }
+    var useCustomModelInput by remember(state.geminiModel) {
+        mutableStateOf(state.geminiModel !in presetModels)
+    }
+    var customModelDraft by remember(state.geminiModel) {
+        mutableStateOf(if (state.geminiModel !in presetModels) state.geminiModel else "")
+    }
 
     val jsonImporter = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -402,6 +418,153 @@ fun AboutSettingsScreen(
                                         .testTag("clear_api_key_button")
                                 ) {
                                     Text(if (strings.isBn) "মুছুন" else "Clear")
+                                }
+                            }
+                        }
+
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant,
+                            modifier = Modifier.padding(vertical = 4.dp)
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    Icons.Rounded.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = palette.accent,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = if (strings.isBn) "AI মডেল (ঐচ্ছিক)" else "AI Model (Optional)",
+                                    style = MaterialTheme.typography.titleSmall
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = palette.accent.copy(alpha = 0.14f)
+                            ) {
+                                Text(
+                                    text = state.geminiModel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.accent,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = if (strings.isBn)
+                                "অ্যাপ রিবিল্ড না করেই যেকোনো সময় Gemini মডেল পরিবর্তন করুন। ডিফল্ট: ${GeminiMcqGenerator.DEFAULT_MODEL}"
+                            else "Switch Gemini models anytime without rebuilding the app. Default: ${GeminiMcqGenerator.DEFAULT_MODEL}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        ExposedDropdownMenuBox(
+                            expanded = modelMenuExpanded,
+                            onExpandedChange = { modelMenuExpanded = !modelMenuExpanded }
+                        ) {
+                            val customLabel = if (strings.isBn) "কাস্টম মডেল আইডি..." else "Custom model ID..."
+                            val selectedDisplay = if (useCustomModelInput) customLabel else state.geminiModel
+                            OutlinedTextField(
+                                value = selectedDisplay,
+                                onValueChange = {},
+                                readOnly = true,
+                                label = { Text(if (strings.isBn) "সক্রিয় AI মডেল" else "Active AI Model") },
+                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = modelMenuExpanded) },
+                                colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
+                                modifier = Modifier
+                                    .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                                    .fillMaxWidth()
+                                    .testTag("gemini_model_dropdown")
+                            )
+                            ExposedDropdownMenu(
+                                expanded = modelMenuExpanded,
+                                onDismissRequest = { modelMenuExpanded = false }
+                            ) {
+                                presetModels.forEach { preset ->
+                                    val label = if (preset == GeminiMcqGenerator.DEFAULT_MODEL) {
+                                        if (strings.isBn) "$preset (ডিফল্ট)" else "$preset (Default)"
+                                    } else {
+                                        preset
+                                    }
+                                    DropdownMenuItem(
+                                        text = { Text(label) },
+                                        onClick = {
+                                            useCustomModelInput = false
+                                            modelMenuExpanded = false
+                                            onSaveGeminiModel(preset)
+                                        },
+                                        modifier = Modifier.testTag("gemini_model_option_$preset")
+                                    )
+                                }
+                                HorizontalDivider()
+                                DropdownMenuItem(
+                                    text = { Text(customLabel) },
+                                    onClick = {
+                                        useCustomModelInput = true
+                                        if (customModelDraft.isBlank()) {
+                                            customModelDraft = state.geminiModel
+                                        }
+                                        modelMenuExpanded = false
+                                    },
+                                    modifier = Modifier.testTag("gemini_model_option_custom")
+                                )
+                            }
+                        }
+
+                        if (useCustomModelInput) {
+                            OutlinedTextField(
+                                value = customModelDraft,
+                                onValueChange = { customModelDraft = it },
+                                label = { Text(if (strings.isBn) "কাস্টম মডেল নাম" else "Custom Model ID") },
+                                placeholder = { Text(GeminiMcqGenerator.DEFAULT_MODEL) },
+                                singleLine = true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("gemini_custom_model_input")
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Button(
+                                    onClick = {
+                                        val cleaned = GeminiMcqGenerator.normalizeModelId(customModelDraft)
+                                        customModelDraft = cleaned
+                                        onSaveGeminiModel(cleaned)
+                                    },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = BrassGold,
+                                        contentColor = LegalNavyDark
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("save_custom_model_button")
+                                ) {
+                                    Text(
+                                        if (strings.isBn) "মডেল সংরক্ষণ করুন" else "Save Model",
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        useCustomModelInput = false
+                                        customModelDraft = ""
+                                        onSaveGeminiModel(GeminiMcqGenerator.DEFAULT_MODEL)
+                                    },
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .testTag("reset_default_model_button")
+                                ) {
+                                    Text(if (strings.isBn) "ডিফল্ট" else "Reset")
                                 }
                             }
                         }

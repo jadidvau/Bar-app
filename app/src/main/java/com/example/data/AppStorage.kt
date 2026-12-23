@@ -107,6 +107,17 @@ class AppStorage(private val context: Context) {
     fun loadGeminiApiKey(): String = prefs.getString("gemini_api_key", "") ?: ""
     fun saveGeminiApiKey(key: String) = prefs.edit().putString("gemini_api_key", key.trim()).apply()
 
+    fun loadGeminiModel(): String {
+        val saved = prefs.getString("gemini_model", GeminiMcqGenerator.DEFAULT_MODEL)
+            ?: GeminiMcqGenerator.DEFAULT_MODEL
+        return GeminiMcqGenerator.normalizeModelId(saved)
+    }
+
+    fun saveGeminiModel(model: String) {
+        val normalized = GeminiMcqGenerator.normalizeModelId(model)
+        prefs.edit().putString("gemini_model", normalized).apply()
+    }
+
     fun loadLastPdfText(): String = runCatching {
         if (lastPdfTextFile.exists()) lastPdfTextFile.readText(Charsets.UTF_8) else ""
     }.getOrDefault("")

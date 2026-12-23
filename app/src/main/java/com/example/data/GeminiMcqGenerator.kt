@@ -25,8 +25,20 @@ sealed class AiGenResult {
 }
 
 object GeminiMcqGenerator {
-    private const val MODEL_ENDPOINT =
-        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
+    const val DEFAULT_MODEL = "gemini-3.5-flash-lite"
+    val PRESET_MODELS = listOf(
+        "gemini-3.5-flash-lite",
+        "gemini-3.5-flash",
+        "gemini-3.5-pro"
+    )
+
+    fun normalizeModelId(raw: String): String {
+        val cleaned = raw.trim().removePrefix("models/").trim()
+        return cleaned.ifBlank { DEFAULT_MODEL }
+    }
+
+    private fun buildEndpoint(model: String): String =
+        "https://generativelanguage.googleapis.com/v1beta/models/${normalizeModelId(model)}:generateContent"
 
     suspend fun generateAutoAddQuestions(
         apiKey: String,
@@ -39,8 +51,10 @@ object GeminiMcqGenerator {
         avoidSummaries: List<String>,
         bankCategory: String = "",
         customTrack: CustomJobTrack? = null,
+        model: String = DEFAULT_MODEL,
         onBatchProgress: ((Int, Int) -> Unit)? = null
     ): AiGenResult = withContext(Dispatchers.IO) {
+        val resolvedModel = normalizeModelId(model)
         val cleanKey = apiKey.trim()
         if (cleanKey.isEmpty()) {
             return@withContext AiGenResult.Error(
@@ -60,6 +74,7 @@ object GeminiMcqGenerator {
             val res = when (track) {
                 ExamTrack.BCS_PRELIM -> generateBcsBatch(
                     cleanKey = cleanKey,
+                    model = resolvedModel,
                     subjectIds = targetIds,
                     topicFocus = topicOrSectionFocus,
                     count = batchCount,
@@ -69,6 +84,7 @@ object GeminiMcqGenerator {
                 )
                 ExamTrack.BANK_JOB -> generateBankBatch(
                     cleanKey = cleanKey,
+                    model = resolvedModel,
                     subjectIds = targetIds,
                     bankCategory = bankCategory,
                     topicFocus = topicOrSectionFocus,
@@ -79,6 +95,7 @@ object GeminiMcqGenerator {
                 )
                 ExamTrack.POLICE_SI -> generatePoliceSiBatch(
                     cleanKey = cleanKey,
+                    model = resolvedModel,
                     subjectIds = targetIds,
                     topicFocus = topicOrSectionFocus,
                     count = batchCount,
@@ -88,6 +105,7 @@ object GeminiMcqGenerator {
                 )
                 ExamTrack.CUSTOM_JOBS -> generateCustomJobBatch(
                     cleanKey = cleanKey,
+                    model = resolvedModel,
                     customTrack = customTrack,
                     subjectIds = targetIds,
                     topicFocus = topicOrSectionFocus,
@@ -98,6 +116,7 @@ object GeminiMcqGenerator {
                 )
                 ExamTrack.BAR_COUNCIL -> generateBarCouncilBatch(
                     cleanKey = cleanKey,
+                    model = resolvedModel,
                     actIds = targetIds,
                     topicOrSectionFocus = topicOrSectionFocus,
                     count = batchCount,
@@ -141,7 +160,8 @@ object GeminiMcqGenerator {
         avoidSummaries: List<String>,
         track: ExamTrack = ExamTrack.BAR_COUNCIL,
         bankCategory: String = "",
-        customTrack: CustomJobTrack? = null
+        customTrack: CustomJobTrack? = null,
+        model: String = DEFAULT_MODEL
     ): AiGenResult = generateAutoAddQuestions(
         apiKey = apiKey,
         track = track,
@@ -152,11 +172,13 @@ object GeminiMcqGenerator {
         language = language,
         avoidSummaries = avoidSummaries,
         bankCategory = bankCategory,
-        customTrack = customTrack
+        customTrack = customTrack,
+        model = model
     )
 
     private fun generateBarCouncilBatch(
         cleanKey: String,
+        model: String,
         actIds: Set<String>,
         topicOrSectionFocus: String,
         count: Int,
@@ -203,6 +225,7 @@ Return a JSON array of exactly $count objects. Every object MUST include:
 
         return callGeminiStructured(
             apiKey = cleanKey,
+            model = model,
             prompt = prompt,
             fallbackActId = validIds.firstOrNull() ?: "cpc_1908",
             track = ExamTrack.BAR_COUNCIL
@@ -211,6 +234,7 @@ Return a JSON array of exactly $count objects. Every object MUST include:
 
     private fun generateBcsBatch(
         cleanKey: String,
+        model: String,
         subjectIds: Set<String>,
         topicFocus: String,
         count: Int,
@@ -258,6 +282,7 @@ Return a JSON array of exactly $count objects. Every object MUST include:
 
         return callGeminiStructured(
             apiKey = cleanKey,
+            model = model,
             prompt = prompt,
             fallbackActId = validIds.firstOrNull() ?: "bcs_bd_affairs",
             track = ExamTrack.BCS_PRELIM
@@ -266,6 +291,7 @@ Return a JSON array of exactly $count objects. Every object MUST include:
 
     private fun generateBankBatch(
         cleanKey: String,
+        model: String,
         subjectIds: Set<String>,
         bankCategory: String,
         topicFocus: String,
@@ -321,6 +347,7 @@ Return a JSON array of exactly $count objects. Every object MUST include:
 
         return callGeminiStructured(
             apiKey = cleanKey,
+            model = model,
             prompt = prompt,
             fallbackActId = validIds.firstOrNull() ?: "bank_gk",
             track = ExamTrack.BANK_JOB,
@@ -330,6 +357,7 @@ Return a JSON array of exactly $count objects. Every object MUST include:
 
     private fun generatePoliceSiBatch(
         cleanKey: String,
+        model: String,
         subjectIds: Set<String>,
         topicFocus: String,
         count: Int,
@@ -377,6 +405,7 @@ Return a JSON array of exactly $count objects. Every object MUST include:
 
         return callGeminiStructured(
             apiKey = cleanKey,
+            model = model,
             prompt = prompt,
             fallbackActId = validIds.firstOrNull() ?: "psi_law",
             track = ExamTrack.POLICE_SI
@@ -385,6 +414,7 @@ Return a JSON array of exactly $count objects. Every object MUST include:
 
     private fun generateCustomJobBatch(
         cleanKey: String,
+        model: String,
         customTrack: CustomJobTrack?,
         subjectIds: Set<String>,
         topicFocus: String,
@@ -431,6 +461,7 @@ Return a JSON array of exactly $count objects. Every object MUST include:
 
         return callGeminiStructured(
             apiKey = cleanKey,
+            model = model,
             prompt = prompt,
             fallbackActId = validIds.firstOrNull() ?: allSubjs.firstOrNull()?.id ?: "general",
             track = ExamTrack.CUSTOM_JOBS,
@@ -447,7 +478,8 @@ Return a JSON array of exactly $count objects. Every object MUST include:
         avoidSummaries: List<String>,
         track: ExamTrack = ExamTrack.BAR_COUNCIL,
         bankCategory: String = "",
-        customTrack: CustomJobTrack? = null
+        customTrack: CustomJobTrack? = null,
+        model: String = DEFAULT_MODEL
     ): AiGenResult = withContext(Dispatchers.IO) {
         val cleanKey = apiKey.trim()
         if (cleanKey.isEmpty()) {
@@ -521,6 +553,7 @@ Return a JSON array of exactly $safeCount objects, each with:
 
         callGeminiStructured(
             apiKey = cleanKey,
+            model = model,
             prompt = prompt,
             fallbackActId = targetActId,
             track = track,
@@ -531,6 +564,7 @@ Return a JSON array of exactly $safeCount objects, each with:
 
     private fun callGeminiStructured(
         apiKey: String,
+        model: String,
         prompt: String,
         fallbackActId: String,
         track: ExamTrack,
@@ -539,7 +573,7 @@ Return a JSON array of exactly $safeCount objects, each with:
     ): AiGenResult {
         var conn: HttpURLConnection? = null
         return try {
-            val url = URL("$MODEL_ENDPOINT?key=$apiKey")
+            val url = URL("${buildEndpoint(model)}?key=$apiKey")
             conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 connectTimeout = 20000

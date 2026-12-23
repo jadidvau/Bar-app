@@ -114,6 +114,7 @@ data class PrepUiState(
     val pdfTargetActId: String = "cpc_1908",
     val pdfTargetBankCategory: String = BankCategory.COMBINED_BANK.id,
     val geminiApiKey: String = "",
+    val geminiModel: String = GeminiMcqGenerator.DEFAULT_MODEL,
     val aiGenerating: Boolean = false,
     val aiLoadingText: String = "",
     val aiErrorMessage: String? = null,
@@ -238,6 +239,7 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
             val seen = storage.loadSeenQuestions()
             val seenFps = storage.loadSeenFingerprints()
             val apiKey = storage.loadGeminiApiKey()
+            val model = storage.loadGeminiModel()
             val snapshot = withContext(Dispatchers.IO) {
                 val userJobs = storage.loadCustomJobTracks()
                 val allJobs = MoreJobsRegistry.allTracks(userJobs)
@@ -280,6 +282,7 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
                     seenQuestionIds = seen,
                     seenFingerprints = seenFps,
                     geminiApiKey = apiKey,
+                    geminiModel = model,
                     allQuestions = QuestionBank.builtInQuestions + snapshot.custom,
                     history = snapshot.history,
                     bcsQuestions = mergedBcs,
@@ -399,6 +402,23 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun clearGeminiApiKey() = saveGeminiApiKey("")
+
+    fun saveGeminiModel(model: String) {
+        val normalized = GeminiMcqGenerator.normalizeModelId(model)
+        storage.saveGeminiModel(normalized)
+        _uiState.update {
+            it.copy(
+                geminiModel = normalized,
+                aiErrorMessage = null,
+                autoAddError = null,
+                statusMessage = if (it.language.isBangla) {
+                    "AI মডেল সেট করা হয়েছে: $normalized"
+                } else {
+                    "AI model set to: $normalized"
+                }
+            )
+        }
+    }
 
     fun toggleDarkMode() {
         val next = !_uiState.value.darkMode
@@ -815,6 +835,7 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
                 avoidSummaries = avoidSummaries,
                 bankCategory = bankCat,
                 customTrack = customJob,
+                model = state.geminiModel,
                 onBatchProgress = { done, total ->
                     _uiState.update { s ->
                         s.copy(
@@ -1257,7 +1278,8 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
                 avoidSummaries = avoidSummaries,
                 track = cfg.track,
                 bankCategory = bankCat,
-                customTrack = if (cfg.track == ExamTrack.CUSTOM_JOBS) state.activeCustomJobTrack else null
+                customTrack = if (cfg.track == ExamTrack.CUSTOM_JOBS) state.activeCustomJobTrack else null,
+                model = state.geminiModel
             )) {
                 is AiGenResult.Success -> {
                     val freshState = _uiState.value
@@ -2279,7 +2301,8 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
                 avoidSummaries = avoidSummaries,
                 track = targetTrack,
                 bankCategory = if (isBank) state.pdfTargetBankCategory else "",
-                customTrack = customJob
+                customTrack = customJob,
+                model = state.geminiModel
             )) {
                 is AiGenResult.Success -> {
                     val freshState = _uiState.value
