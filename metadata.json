@@ -1,0 +1,6 @@
+{
+  "name": "BD Bar Council Prep",
+  "description": "Bilingual (English & Bangla) Bangladesh Bar Council MCQ Exam Preparation app with a 7-law question bank, non-repeating exam engine, strict one-click lock-in mode, PDF import, and full exam history.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

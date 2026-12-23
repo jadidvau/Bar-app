@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">BD Bar Council Prep</string>
+    <string name="app_subtitle_bn">বাংলাদেশ বার কাউন্সিল প্রস্তুতি</string>
+    <string name="developer_label">Developer</string>
+    <string name="developer_name">Jadid Mollik</string>
+    <string name="institution_label">Institution</string>
+    <string name="institution_name">Independent University Bangladesh (IUB)</string>
+    <string name="content_desc_hero_banner">Bangladesh Bar Council legal scales and courthouse illustration</string>
+    <string name="content_desc_app_logo">BD Bar Council Prep emblem</string>
+</resources>

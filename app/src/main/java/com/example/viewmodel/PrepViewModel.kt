@@ -1,0 +1,737 @@
+package com.example.viewmodel
+
+import android.app.Application
+import android.net.Uri
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.data.ActsRegistry
+import com.example.data.AppStorage
+import com.example.data.PdfExtractResult
+import com.example.data.PdfExtractor
+import com.example.data.QuestionBank
+import com.example.model.ActiveExamSession
+import com.example.model.ActiveScreen
+import com.example.model.AppLanguage
+import com.example.model.AppTab
+import com.example.model.AttemptQuestionRecord
+import com.example.model.ExamAttempt
+import com.example.model.ExamConfig
+import com.example.model.ExamMode
+import com.example.model.ExamQuestionInstance
+import com.example.model.McqQuestion
+import com.example.model.ParsedMcqDraft
+import com.example.model.ResultFilter
+import com.example.model.ShortagePrompt
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.util.UUID
+import kotlin.math.roundToInt
+
+data class PrepUiState(
+    val darkMode: Boolean = false,
+    val language: AppLanguage = AppLanguage.EN,
+    val currentTab: AppTab = AppTab.HOME,
+    val activeScreen: ActiveScreen = ActiveScreen.TABS,
+    val allQuestions: List<McqQuestion> = QuestionBank.builtInQuestions,
+    val seenQuestionIds: Set<String> = emptySet(),
+    val history: List<ExamAttempt> = emptyList(),
+    val examConfig: ExamConfig = ExamConfig(),
+    val shortagePrompt: ShortagePrompt? = null,
+    val activeSession: ActiveExamSession? = null,
+    val activeResult: ExamAttempt? = null,
+    val resultFilter: ResultFilter = ResultFilter.ALL,
+    val showSubmitConfirm: Boolean = false,
+    val showNavigator: Boolean = false,
+    val pdfExtracting: Boolean = false,
+    val pdfFileName: String = "",
+    val pdfRawText: String = "",
+    val pdfScannedWarning: Boolean = false,
+    val pdfDrafts: List<ParsedMcqDraft> = emptyList(),
+    val pdfTargetActId: String = "cpc_1908",
+    val statusMessage: String? = null
+) {
+    val customQuestionCount: Int get() = allQuestions.count { it.isCustom }
+
+    fun unseenCountForAct(actId: String): Int =
+        allQuestions.count { it.actId == actId && it.id !in seenQuestionIds }
+
+    fun totalCountForAct(actId: String): Int =
+        allQuestions.count { it.actId == actId }
+
+    fun topicsForAct(actId: String): List<Pair<String, String>> =
+        allQuestions.filter { it.actId == actId }
+            .map { it.topicEn to it.topicBn }
+            .distinctBy { it.first }
+
+    fun unseenCountForTopic(actId: String, topicEn: String): Int =
+        allQuestions.count { it.actId == actId && it.topicEn == topicEn && it.id !in seenQuestionIds }
+
+    fun totalCountForTopic(actId: String, topicEn: String): Int =
+        allQuestions.count { it.actId == actId && it.topicEn == topicEn }
+
+    val totalUnseenCount: Int get() = allQuestions.count { it.id !in seenQuestionIds }
+    val totalAttemptedCount: Int get() = allQuestions.count { it.id in seenQuestionIds }
+
+    val averageScorePercent: Int
+        get() = if (history.isEmpty()) 0 else history.map { it.percentage }.average().roundToInt()
+}
+
+class PrepViewModel(application: Application) : AndroidViewModel(application) {
+    private val storage = AppStorage(application.applicationContext)
+    private var timerJob: Job? = null
+
+    private val _uiState = MutableStateFlow(PrepUiState())
+    val uiState: StateFlow<PrepUiState> = _uiState.asStateFlow()
+
+    init {
+        val dark = storage.loadDarkMode()
+        val lang = storage.loadLanguage()
+        val seen = storage.loadSeenQuestions()
+        val custom = storage.loadCustomQuestions()
+        val history = storage.loadHistory()
+        val lastPdf = storage.loadLastPdfText()
+        _uiState.update {
+            it.copy(
+                darkMode = dark,
+                language = lang,
+                seenQuestionIds = seen,
+                allQuestions = QuestionBank.builtInQuestions + custom,
+                history = history,
+                pdfRawText = lastPdf
+            )
+        }
+    }
+
+    fun clearStatusMessage() {
+        _uiState.update { it.copy(statusMessage = null) }
+    }
+
+    fun toggleDarkMode() {
+        val next = !_uiState.value.darkMode
+        storage.saveDarkMode(next)
+        _uiState.update { it.copy(darkMode = next) }
+    }
+
+    fun toggleLanguage() {
+        val next = if (_uiState.value.language == AppLanguage.EN) AppLanguage.BN else AppLanguage.EN
+        storage.saveLanguage(next)
+        _uiState.update { it.copy(language = next) }
+    }
+
+    fun setLanguage(lang: AppLanguage) {
+        storage.saveLanguage(lang)
+        _uiState.update { it.copy(language = lang) }
+    }
+
+    fun selectTab(tab: AppTab) {
+        _uiState.update { it.copy(currentTab = tab, activeScreen = ActiveScreen.TABS) }
+    }
+
+    fun navigateBackToTabs() {
+        stopTimer()
+        _uiState.update {
+            it.copy(
+                activeScreen = ActiveScreen.TABS,
+                activeSession = null,
+                showSubmitConfirm = false,
+                showNavigator = false
+            )
+        }
+    }
+
+    // ---- Exam Configuration ----
+
+    fun updateExamConfig(transform: (ExamConfig) -> ExamConfig) {
+        _uiState.update { it.copy(examConfig = transform(it.examConfig)) }
+    }
+
+    fun quickOpenActExam(actId: String) {
+        _uiState.update {
+            it.copy(
+                currentTab = AppTab.EXAMS,
+                activeScreen = ActiveScreen.TABS,
+                examConfig = it.examConfig.copy(
+                    mode = ExamMode.FULL_ACT,
+                    selectedActIds = setOf(actId),
+                    selectedTopics = emptySet()
+                )
+            )
+        }
+    }
+
+    fun quickStartFullMock() {
+        val allIds = ActsRegistry.allActs.map { it.id }.toSet()
+        val cfg = ExamConfig(
+            mode = ExamMode.MULTI_ACT,
+            selectedActIds = allIds,
+            selectedTopics = emptySet(),
+            questionCount = 50,
+            useAllUnseen = false,
+            timerMinutes = 30,
+            noTimer = false,
+            negativeMarking = true
+        )
+        _uiState.update { it.copy(examConfig = cfg) }
+        tryStartExam(cfg)
+    }
+
+    fun tryStartExam(overrideConfig: ExamConfig? = null) {
+        val state = _uiState.value
+        val cfg = overrideConfig ?: state.examConfig
+        if (cfg.selectedActIds.isEmpty()) {
+            _uiState.update {
+                it.copy(
+                    statusMessage = if (it.language.isBangla) "অনুগ্রহ করে অন্তত একটি আইন নির্বাচন করুন।"
+                    else "Please select at least one Act."
+                )
+            }
+            return
+        }
+
+        val unseenPool = buildUnseenPool(state, cfg)
+        val requested = if (cfg.useAllUnseen) unseenPool.size else cfg.questionCount.coerceAtLeast(1)
+
+        if (unseenPool.isEmpty()) {
+            _uiState.update {
+                it.copy(
+                    shortagePrompt = ShortagePrompt(
+                        requested = if (cfg.useAllUnseen) 1 else requested,
+                        available = 0,
+                        actIds = cfg.selectedActIds
+                    )
+                )
+            }
+            return
+        }
+
+        if (!cfg.useAllUnseen && unseenPool.size < requested) {
+            _uiState.update {
+                it.copy(
+                    shortagePrompt = ShortagePrompt(
+                        requested = requested,
+                        available = unseenPool.size,
+                        actIds = cfg.selectedActIds
+                    )
+                )
+            }
+            return
+        }
+
+        launchExamSession(unseenPool.shuffled().take(requested), cfg, isRetake = false)
+    }
+
+    fun dismissShortagePrompt() {
+        _uiState.update { it.copy(shortagePrompt = null) }
+    }
+
+    fun takeRemainingUnseen() {
+        val state = _uiState.value
+        val cfg = state.examConfig
+        val pool = buildUnseenPool(state, cfg)
+        _uiState.update { it.copy(shortagePrompt = null) }
+        if (pool.isNotEmpty()) {
+            launchExamSession(pool.shuffled(), cfg, isRetake = false)
+        }
+    }
+
+    fun resetActsAndStart() {
+        val state = _uiState.value
+        val prompt = state.shortagePrompt ?: return
+        val idsToClear = state.allQuestions
+            .filter { it.actId in prompt.actIds }
+            .map { it.id }
+            .toSet()
+        val updatedSeen = state.seenQuestionIds - idsToClear
+        storage.saveSeenQuestions(updatedSeen)
+        _uiState.update { it.copy(seenQuestionIds = updatedSeen, shortagePrompt = null) }
+        tryStartExam(state.examConfig)
+    }
+
+    private fun buildUnseenPool(state: PrepUiState, cfg: ExamConfig): List<McqQuestion> {
+        return state.allQuestions.filter { q ->
+            val actMatch = q.actId in cfg.selectedActIds
+            val topicMatch = if (cfg.mode == ExamMode.TOPIC_WISE && cfg.selectedTopics.isNotEmpty()) {
+                q.topicEn in cfg.selectedTopics
+            } else true
+            val unseenMatch = q.id !in state.seenQuestionIds
+            actMatch && topicMatch && unseenMatch
+        }
+    }
+
+    private fun launchExamSession(
+        selectedQuestions: List<McqQuestion>,
+        cfg: ExamConfig,
+        isRetake: Boolean
+    ) {
+        val instances = selectedQuestions.map { q ->
+            ExamQuestionInstance(
+                question = q,
+                optionOrder = listOf(0, 1, 2, 3).shuffled(),
+                lockedDisplayIndex = null
+            )
+        }
+        val (titleEn, titleBn) = when {
+            isRetake -> "Retake Wrong Questions" to "ভুল প্রশ্নগুলোর পুনরায় পরীক্ষা"
+            cfg.mode == ExamMode.MULTI_ACT && cfg.selectedActIds.size == ActsRegistry.allActs.size ->
+                "Full 7-Law Mock Exam" to "পূর্ণাঙ্গ ৭-আইন মক পরীক্ষা"
+            cfg.mode == ExamMode.MULTI_ACT ->
+                "Multi-Act Exam (${cfg.selectedActIds.size} Acts)" to "মাল্টি-অ্যাক্ট পরীক্ষা (${cfg.selectedActIds.size}টি আইন)"
+            cfg.mode == ExamMode.TOPIC_WISE -> {
+                val act = ActsRegistry.findById(cfg.selectedActIds.firstOrNull() ?: "")
+                val code = act?.shortCode ?: "Law"
+                "$code Topic Exam" to "${act?.nameBn ?: "আইন"} — অধ্যায় ভিত্তিক"
+            }
+            else -> {
+                val act = ActsRegistry.findById(cfg.selectedActIds.firstOrNull() ?: "")
+                (act?.nameEn ?: "Full Act Exam") to (act?.nameBn ?: "সম্পূর্ণ আইন পরীক্ষা")
+            }
+        }
+        val totalSecs = if (cfg.noTimer) 0 else cfg.timerMinutes.coerceAtLeast(1) * 60
+        val session = ActiveExamSession(
+            sessionId = UUID.randomUUID().toString(),
+            titleEn = titleEn,
+            titleBn = titleBn,
+            config = cfg,
+            questions = instances,
+            currentIndex = 0,
+            remainingSeconds = totalSecs,
+            elapsedSeconds = 0,
+            isRetakeWrongOnly = isRetake
+        )
+        _uiState.update {
+            it.copy(
+                activeSession = session,
+                activeScreen = ActiveScreen.EXAM_RUN,
+                showSubmitConfirm = false,
+                showNavigator = false
+            )
+        }
+        startTimer(noTimer = cfg.noTimer)
+    }
+
+    private fun startTimer(noTimer: Boolean) {
+        stopTimer()
+        timerJob = viewModelScope.launch {
+            while (true) {
+                delay(1000L)
+                val session = _uiState.value.activeSession ?: break
+                val newElapsed = session.elapsedSeconds + 1
+                if (noTimer) {
+                    _uiState.update {
+                        it.copy(activeSession = session.copy(elapsedSeconds = newElapsed))
+                    }
+                } else {
+                    val newRem = (session.remainingSeconds - 1).coerceAtLeast(0)
+                    _uiState.update {
+                        it.copy(
+                            activeSession = session.copy(
+                                remainingSeconds = newRem,
+                                elapsedSeconds = newElapsed
+                            )
+                        )
+                    }
+                    if (newRem <= 0) {
+                        submitExam()
+                        break
+                    }
+                }
+            }
+        }
+    }
+
+    private fun stopTimer() {
+        timerJob?.cancel()
+        timerJob = null
+    }
+
+    // ---- Strict One-Click Lock-In Rule ----
+
+    fun lockOption(questionIndex: Int, displayOptionIndex: Int) {
+        _uiState.update { state ->
+            val session = state.activeSession ?: return@update state
+            val target = session.questions.getOrNull(questionIndex) ?: return@update state
+            // CRITICAL: Once locked, CANNOT change, undo, deselect, or remove!
+            if (target.isLocked) return@update state
+            val updatedQuestions = session.questions.toMutableList()
+            updatedQuestions[questionIndex] = target.copy(lockedDisplayIndex = displayOptionIndex)
+            state.copy(activeSession = session.copy(questions = updatedQuestions))
+        }
+    }
+
+    fun goToQuestion(index: Int) {
+        _uiState.update { state ->
+            val session = state.activeSession ?: return@update state
+            val safe = index.coerceIn(0, (session.questions.size - 1).coerceAtLeast(0))
+            state.copy(activeSession = session.copy(currentIndex = safe), showNavigator = false)
+        }
+    }
+
+    fun nextQuestion() {
+        val session = _uiState.value.activeSession ?: return
+        if (session.currentIndex < session.questions.lastIndex) {
+            goToQuestion(session.currentIndex + 1)
+        }
+    }
+
+    fun prevQuestion() {
+        val session = _uiState.value.activeSession ?: return
+        if (session.currentIndex > 0) {
+            goToQuestion(session.currentIndex - 1)
+        }
+    }
+
+    fun setShowNavigator(show: Boolean) {
+        _uiState.update { it.copy(showNavigator = show) }
+    }
+
+    fun setShowSubmitConfirm(show: Boolean) {
+        _uiState.update { it.copy(showSubmitConfirm = show) }
+    }
+
+    fun submitExam() {
+        stopTimer()
+        val state = _uiState.value
+        val session = state.activeSession ?: return
+
+        val records = session.questions.map { inst ->
+            AttemptQuestionRecord(
+                questionId = inst.question.id,
+                actId = inst.question.actId,
+                topicEn = inst.question.topicEn,
+                topicBn = inst.question.topicBn,
+                questionEn = inst.question.questionEn,
+                questionBn = inst.question.questionBn,
+                optionsEn = inst.question.optionsEn,
+                optionsBn = inst.question.optionsBn,
+                correctIndex = inst.question.correctIndex,
+                optionOrder = inst.optionOrder,
+                lockedDisplayIndex = inst.lockedDisplayIndex,
+                reference = inst.question.reference,
+                explanationEn = inst.question.explanationEn,
+                explanationBn = inst.question.explanationBn
+            )
+        }
+        val correct = records.count { it.isCorrect }
+        val wrong = records.count { it.isWrong }
+        val unanswered = records.count { !it.isAnswered }
+        val negEnabled = session.config.negativeMarking
+        val deducted = if (negEnabled) wrong * 0.25 else 0.0
+        val finalScore = (correct - deducted)
+        val percentage = if (records.isEmpty()) 0.0
+        else ((finalScore / records.size) * 100.0).coerceAtLeast(0.0)
+        val attempt = ExamAttempt(
+            id = session.sessionId,
+            timestampMillis = System.currentTimeMillis(),
+            titleEn = session.titleEn,
+            titleBn = session.titleBn,
+            mode = session.config.mode,
+            totalQuestions = records.size,
+            correctCount = correct,
+            wrongCount = wrong,
+            unansweredCount = unanswered,
+            negativeMarkingEnabled = negEnabled,
+            negativeMarksDeducted = deducted,
+            finalScore = finalScore,
+            percentage = percentage,
+            passed = percentage >= 50.0,
+            timeTakenSeconds = session.elapsedSeconds,
+            records = records,
+            isRetakeWrongOnly = session.isRetakeWrongOnly
+        )
+
+        // Mark all questions from this attempt as seen (unless retake wrong-only mode)
+        val updatedSeen = if (session.isRetakeWrongOnly) {
+            state.seenQuestionIds
+        } else {
+            val newSeen = state.seenQuestionIds + records.map { it.questionId }
+            storage.saveSeenQuestions(newSeen)
+            newSeen
+        }
+
+        val updatedHistory = listOf(attempt) + state.history
+        storage.saveHistory(updatedHistory)
+
+        _uiState.update {
+            it.copy(
+                seenQuestionIds = updatedSeen,
+                history = updatedHistory,
+                activeSession = null,
+                activeResult = attempt,
+                resultFilter = ResultFilter.ALL,
+                activeScreen = ActiveScreen.EXAM_RESULT,
+                showSubmitConfirm = false,
+                showNavigator = false
+            )
+        }
+    }
+
+    // ---- Results & History ----
+
+    fun setResultFilter(filter: ResultFilter) {
+        _uiState.update { it.copy(resultFilter = filter) }
+    }
+
+    fun openAttemptReview(attempt: ExamAttempt) {
+        _uiState.update {
+            it.copy(
+                activeResult = attempt,
+                resultFilter = ResultFilter.ALL,
+                activeScreen = ActiveScreen.EXAM_RESULT
+            )
+        }
+    }
+
+    fun retakeWrongQuestions(attempt: ExamAttempt) {
+        val wrongQuestions = attempt.records.filter { it.isWrong }.map { rec ->
+            McqQuestion(
+                id = rec.questionId,
+                actId = rec.actId,
+                topicEn = rec.topicEn,
+                topicBn = rec.topicBn,
+                questionEn = rec.questionEn,
+                questionBn = rec.questionBn,
+                optionsEn = rec.optionsEn,
+                optionsBn = rec.optionsBn,
+                correctIndex = rec.correctIndex,
+                reference = rec.reference,
+                explanationEn = rec.explanationEn,
+                explanationBn = rec.explanationBn
+            )
+        }
+        if (wrongQuestions.isEmpty()) return
+        val cfg = ExamConfig(
+            mode = ExamMode.MULTI_ACT,
+            selectedActIds = wrongQuestions.map { it.actId }.toSet(),
+            questionCount = wrongQuestions.size,
+            timerMinutes = (wrongQuestions.size).coerceAtLeast(5),
+            noTimer = true,
+            negativeMarking = attempt.negativeMarkingEnabled
+        )
+        launchExamSession(wrongQuestions.shuffled(), cfg, isRetake = true)
+    }
+
+    fun deleteHistoryItem(attemptId: String) {
+        val updated = _uiState.value.history.filterNot { it.id == attemptId }
+        storage.saveHistory(updated)
+        _uiState.update { it.copy(history = updated) }
+    }
+
+    fun clearAllHistory() {
+        storage.saveHistory(emptyList())
+        _uiState.update { it.copy(history = emptyList()) }
+    }
+
+    // ---- Reset Attempted Questions ----
+
+    fun resetSeenForAct(actId: String) {
+        val state = _uiState.value
+        val toRemove = state.allQuestions.filter { it.actId == actId }.map { it.id }.toSet()
+        val updated = state.seenQuestionIds - toRemove
+        storage.saveSeenQuestions(updated)
+        val actName = ActsRegistry.findById(actId)?.let {
+            if (state.language.isBangla) it.nameBn else it.shortCode
+        } ?: actId
+        _uiState.update {
+            it.copy(
+                seenQuestionIds = updated,
+                statusMessage = if (it.language.isBangla) "$actName-এর ইতিহাস রিসেট হয়েছে।"
+                else "Attempted history reset for $actName."
+            )
+        }
+    }
+
+    fun resetAllSeen() {
+        storage.saveSeenQuestions(emptySet())
+        _uiState.update {
+            it.copy(
+                seenQuestionIds = emptySet(),
+                statusMessage = if (it.language.isBangla) "সব আইনের সমাধানকৃত প্রশ্ন রিসেট হয়েছে।"
+                else "All attempted questions have been reset."
+            )
+        }
+    }
+
+    // ---- JSON Import / Export ----
+
+    fun importQuestionsFromJsonUri(uri: Uri) {
+        viewModelScope.launch {
+            try {
+                val context = getApplication<Application>().applicationContext
+                val raw = context.contentResolver.openInputStream(uri)?.use {
+                    it.bufferedReader(Charsets.UTF_8).readText()
+                } ?: return@launch
+                val parsed = storage.parseQuestionsJson(raw, markCustom = true)
+                if (parsed.isEmpty()) {
+                    _uiState.update {
+                        it.copy(
+                            statusMessage = if (it.language.isBangla) "বৈধ কোনো প্রশ্ন পাওয়া যায়নি।"
+                            else "No valid MCQs found in the JSON file."
+                        )
+                    }
+                    return@launch
+                }
+                addCustomQuestions(parsed)
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        statusMessage = if (it.language.isBangla) "JSON পড়তে ত্রুটি: ${e.localizedMessage}"
+                        else "Invalid JSON format: ${e.localizedMessage}"
+                    )
+                }
+            }
+        }
+    }
+
+    fun exportAllQuestionsToUri(uri: Uri) {
+        viewModelScope.launch {
+            try {
+                val context = getApplication<Application>().applicationContext
+                val json = storage.exportQuestionsToJson(_uiState.value.allQuestions)
+                context.contentResolver.openOutputStream(uri)?.use {
+                    it.write(json.toByteArray(Charsets.UTF_8))
+                }
+                _uiState.update {
+                    it.copy(
+                        statusMessage = if (it.language.isBangla) "সফলভাবে প্রশ্নব্যাংক এক্সপোর্ট হয়েছে।"
+                        else "Question bank exported successfully."
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(statusMessage = "Export failed: ${e.localizedMessage}")
+                }
+            }
+        }
+    }
+
+    private fun addCustomQuestions(newQuestions: List<McqQuestion>) {
+        val state = _uiState.value
+        val existingIds = state.allQuestions.map { it.id }.toSet()
+        val uniqueNew = newQuestions.filter { it.id !in existingIds }
+        val existingCustom = state.allQuestions.filter { it.isCustom }
+        val mergedCustom = existingCustom + uniqueNew
+        storage.saveCustomQuestions(mergedCustom)
+        _uiState.update {
+            it.copy(
+                allQuestions = QuestionBank.builtInQuestions + mergedCustom,
+                statusMessage = if (it.language.isBangla) "${uniqueNew.size}টি নতুন প্রশ্ন প্রশ্নব্যাংকে যুক্ত হয়েছে!"
+                else "Added ${uniqueNew.size} new MCQs to the bank!"
+            )
+        }
+    }
+
+    // ---- PDF Import & Smart Extractor ----
+
+    fun setPdfTargetAct(actId: String) {
+        _uiState.update { state ->
+            state.copy(
+                pdfTargetActId = actId,
+                pdfDrafts = state.pdfDrafts.map { it.copy(actId = actId) }
+            )
+        }
+    }
+
+    fun importPdfFromUri(uri: Uri, displayName: String) {
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    pdfExtracting = true,
+                    pdfScannedWarning = false,
+                    pdfFileName = displayName,
+                    pdfDrafts = emptyList()
+                )
+            }
+            val res = PdfExtractor.extractFromUri(
+                context = getApplication<Application>().applicationContext,
+                uri = uri,
+                defaultActId = _uiState.value.pdfTargetActId,
+                fileName = displayName
+            )
+            when (res) {
+                is PdfExtractResult.Success -> {
+                    storage.saveLastPdfText(res.rawText)
+                    _uiState.update {
+                        it.copy(
+                            pdfExtracting = false,
+                            pdfRawText = res.rawText,
+                            pdfDrafts = res.drafts,
+                            pdfScannedWarning = false,
+                            statusMessage = if (it.language.isBangla)
+                                "${res.drafts.size}টি MCQ শনাক্ত হয়েছে (স্টাডি রিডারে পূর্ণ টেক্সট দেখুন)"
+                            else "Extracted ${res.drafts.size} MCQ draft(s). Full text available in Study Reader."
+                        )
+                    }
+                }
+                is PdfExtractResult.ScannedOrEmpty -> {
+                    _uiState.update {
+                        it.copy(
+                            pdfExtracting = false,
+                            pdfScannedWarning = true,
+                            pdfDrafts = emptyList()
+                        )
+                    }
+                }
+                is PdfExtractResult.Error -> {
+                    _uiState.update {
+                        it.copy(
+                            pdfExtracting = false,
+                            statusMessage = res.message
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun toggleDraftSelected(draftId: String) {
+        _uiState.update { state ->
+            state.copy(
+                pdfDrafts = state.pdfDrafts.map {
+                    if (it.id == draftId) it.copy(selected = !it.selected) else it
+                }
+            )
+        }
+    }
+
+    fun updateDraft(updated: ParsedMcqDraft) {
+        _uiState.update { state ->
+            state.copy(
+                pdfDrafts = state.pdfDrafts.map { if (it.id == updated.id) updated else it }
+            )
+        }
+    }
+
+    fun saveSelectedPdfDrafts() {
+        val selected = _uiState.value.pdfDrafts.filter { it.selected }
+        if (selected.isEmpty()) return
+        val converted = selected.map { d ->
+            McqQuestion(
+                id = d.id,
+                actId = d.actId,
+                topicEn = d.topicEn.ifBlank { "PDF Imported" },
+                topicBn = d.topicEn.ifBlank { "PDF ইমপোর্ট" },
+                questionEn = d.questionText,
+                questionBn = d.questionText,
+                optionsEn = d.options,
+                optionsBn = d.options,
+                correctIndex = d.correctIndex.coerceIn(0, 3),
+                reference = d.reference.ifBlank { "PDF Import" },
+                explanationEn = d.explanation.ifBlank { "Imported from PDF study material." },
+                explanationBn = d.explanation.ifBlank { "PDF স্টাডি ম্যাটেরিয়াল থেকে সংগৃহীত।" },
+                isCustom = true
+            )
+        }
+        addCustomQuestions(converted)
+        _uiState.update { it.copy(pdfDrafts = it.pdfDrafts.filterNot { d -> d.selected }) }
+    }
+
+    override fun onCleared() {
+        stopTimer()
+        super.onCleared()
+    }
+}
