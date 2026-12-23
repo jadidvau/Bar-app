@@ -10,6 +10,7 @@ import com.example.data.AppStorage
 import com.example.data.BcsRegistry
 import com.example.data.CloudSyncResult
 import com.example.data.CloudSyncService
+import com.example.data.ExplainResult
 import com.example.data.GeminiMcqGenerator
 import com.example.data.PdfExtractResult
 import com.example.data.PdfExtractor
@@ -38,6 +39,7 @@ import com.example.model.ExamTrack
 import com.example.model.LawAct
 import com.example.model.McqQuestion
 import com.example.model.ParsedMcqDraft
+import com.example.model.PerformanceMode
 import com.example.model.ResultFilter
 import com.example.model.ShortagePrompt
 import kotlinx.coroutines.Dispatchers
@@ -115,6 +117,10 @@ data class PrepUiState(
     val pdfTargetBankCategory: String = BankCategory.COMBINED_BANK.id,
     val geminiApiKey: String = "",
     val geminiModel: String = GeminiMcqGenerator.DEFAULT_MODEL,
+    val performanceMode: PerformanceMode = PerformanceMode.AUTO,
+    val detectedRefreshRateHz: Int = 60,
+    val explainingQuestionIds: Set<String> = emptySet(),
+    val explainAllInProgress: Boolean = false,
     val aiGenerating: Boolean = false,
     val aiLoadingText: String = "",
     val aiErrorMessage: String? = null,
@@ -240,6 +246,7 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
             val seenFps = storage.loadSeenFingerprints()
             val apiKey = storage.loadGeminiApiKey()
             val model = storage.loadGeminiModel()
+            val perfMode = storage.loadPerformanceMode()
             val snapshot = withContext(Dispatchers.IO) {
                 val userJobs = storage.loadCustomJobTracks()
                 val allJobs = MoreJobsRegistry.allTracks(userJobs)
@@ -283,6 +290,7 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
                     seenFingerprints = seenFps,
                     geminiApiKey = apiKey,
                     geminiModel = model,
+                    performanceMode = perfMode,
                     allQuestions = QuestionBank.builtInQuestions + snapshot.custom,
                     history = snapshot.history,
                     bcsQuestions = mergedBcs,
@@ -417,6 +425,32 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
                     "AI model set to: $normalized"
                 }
             )
+        }
+    }
+
+    fun setPerformanceMode(mode: PerformanceMode) {
+        storage.savePerformanceMode(mode)
+        _uiState.update {
+            it.copy(
+                performanceMode = mode,
+                statusMessage = when (mode) {
+                    PerformanceMode.AUTO -> if (it.language.isBangla) "পারফরম্যান্স মোড: অটো (Adaptive)" else "Performance mode: Auto (Adaptive)"
+                    PerformanceMode.ULTRA_SMOOTH -> if (it.language.isBangla) "পারফরম্যান্স মোড: আল্ট্রা স্মুথ" else "Performance mode: Ultra Smooth"
+                    PerformanceMode.BATTERY_SAVER -> if (it.language.isBangla) "পারফরম্যান্স মোড: ব্যাটারি সেভার" else "Performance mode: Battery Saver"
+                }
+            )
+        }
+    }
+
+    fun setDetectedRefreshRate(hz: Int) {
+        if (hz <= 0) return
+        val clamped = hz.coerceIn(30, 240)
+        _uiState.update {
+            if (clamped > it.detectedRefreshRateHz || it.detectedRefreshRateHz == 60) {
+                it.copy(detectedRefreshRateHz = clamped)
+            } else {
+                it
+            }
         }
     }
 
@@ -1562,21 +1596,24 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
         val penaltyPerWrong = session.config.negativePenalty
 
         val records = session.questions.map { inst ->
+            val q = inst.question
+            val richSource = buildSourceLabel(q)
             AttemptQuestionRecord(
-                questionId = inst.question.id,
-                actId = inst.question.actId,
-                topicEn = inst.question.topicEn,
-                topicBn = inst.question.topicBn,
-                questionEn = inst.question.questionEn,
-                questionBn = inst.question.questionBn,
-                optionsEn = inst.question.optionsEn,
-                optionsBn = inst.question.optionsBn,
-                correctIndex = inst.question.correctIndex,
+                questionId = q.id,
+                actId = q.actId,
+                topicEn = q.topicEn,
+                topicBn = q.topicBn,
+                questionEn = q.questionEn,
+                questionBn = q.questionBn,
+                optionsEn = q.optionsEn,
+                optionsBn = q.optionsBn,
+                correctIndex = q.correctIndex,
                 optionOrder = inst.optionOrder,
                 lockedDisplayIndex = inst.lockedDisplayIndex,
-                reference = inst.question.reference,
-                explanationEn = inst.question.explanationEn,
-                explanationBn = inst.question.explanationBn
+                reference = q.reference,
+                explanationEn = q.explanationEn,
+                explanationBn = q.explanationBn,
+                sourceLabel = richSource
             )
         }
         val correct = records.count { it.isCorrect }
@@ -1769,6 +1806,231 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
                 resultFilter = ResultFilter.ALL,
                 activeScreen = ActiveScreen.EXAM_RESULT
             )
+        }
+    }
+
+    private fun buildSourceLabel(q: McqQuestion): String {
+        val ref = q.reference.trim()
+        if (ref.isNotBlank() && ref.length >= 4 && !ref.equals("general", ignoreCase = true)) return ref
+        if (q.bcsBatch.isNotBlank()) return q.bcsBatch.trim()
+        if (q.examTag.isNotBlank()) return q.examTag.trim()
+        val unitName = BcsRegistry.findUnitAnywhere(q.actId, _uiState.value.customJobTracks)?.nameEn
+        return unitName ?: ref.ifBlank { q.topicEn }
+    }
+
+    fun generateExplanationForRecord(record: AttemptQuestionRecord) {
+        val state = _uiState.value
+        val attempt = state.activeResult ?: return
+        if (record.questionId in state.explainingQuestionIds) return
+        if (!state.hasGeminiKey) {
+            _uiState.update {
+                it.copy(
+                    statusMessage = if (it.language.isBangla) {
+                        "ব্যাখ্যা তৈরি করতে Settings থেকে Gemini API Key যোগ করুন।"
+                    } else {
+                        "Add a Gemini API key in About & Settings to generate explanations."
+                    }
+                )
+            }
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(explainingQuestionIds = it.explainingQuestionIds + record.questionId)
+            }
+            val result = explainSingleRecord(state, attempt, record)
+            _uiState.update { it.copy(explainingQuestionIds = it.explainingQuestionIds - record.questionId) }
+            if (result is ExplainResult.Error) {
+                _uiState.update { it.copy(statusMessage = result.message) }
+            }
+        }
+    }
+
+    fun explainAllMissingInAttempt(attempt: ExamAttempt) {
+        val state = _uiState.value
+        if (state.explainAllInProgress) return
+        val missing = attempt.records.filter { it.isMissingExplanation }
+        if (missing.isEmpty()) return
+        if (!state.hasGeminiKey) {
+            _uiState.update {
+                it.copy(
+                    statusMessage = if (it.language.isBangla) {
+                        "ব্যাখ্যা তৈরি করতে Settings থেকে Gemini API Key যোগ করুন।"
+                    } else {
+                        "Add a Gemini API key in About & Settings to generate explanations."
+                    }
+                )
+            }
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    explainAllInProgress = true,
+                    statusMessage = if (it.language.isBangla) {
+                        "${missing.size}টি প্রশ্নের ব্যাখ্যা তৈরি হচ্ছে..."
+                    } else {
+                        "Generating explanations for ${missing.size} questions..."
+                    }
+                )
+            }
+            var generated = 0
+            for (rec in missing) {
+                val liveState = _uiState.value
+                val liveAttempt = liveState.activeResult ?: break
+                _uiState.update {
+                    it.copy(explainingQuestionIds = it.explainingQuestionIds + rec.questionId)
+                }
+                val res = explainSingleRecord(liveState, liveAttempt, rec)
+                _uiState.update {
+                    it.copy(explainingQuestionIds = it.explainingQuestionIds - rec.questionId)
+                }
+                if (res is ExplainResult.Success) {
+                    generated++
+                } else if (res is ExplainResult.Error && res.isMissingKey) {
+                    break
+                }
+            }
+            _uiState.update {
+                it.copy(
+                    explainAllInProgress = false,
+                    statusMessage = if (it.language.isBangla) {
+                        "${generated}টি প্রশ্নের ব্যাখ্যা ও সূত্র স্থায়ীভাবে সংরক্ষিত হয়েছে।"
+                    } else {
+                        "Saved $generated generated explanations & sources offline."
+                    }
+                )
+            }
+        }
+    }
+
+    private suspend fun explainSingleRecord(
+        state: PrepUiState,
+        attempt: ExamAttempt,
+        record: AttemptQuestionRecord
+    ): ExplainResult {
+        val respondInBangla = record.isQuestionBangla(state.language.isBangla)
+        val qText = if (respondInBangla) record.questionBn.ifBlank { record.questionEn } else record.questionEn.ifBlank { record.questionBn }
+        val opts = if (respondInBangla) record.optionsBn.ifEmpty { record.optionsEn } else record.optionsEn.ifEmpty { record.optionsBn }
+        val unitName = BcsRegistry.findUnitAnywhere(record.actId, state.customJobTracks)?.nameEn ?: record.topicEn
+        val res = GeminiMcqGenerator.explainQuestion(
+            apiKey = state.geminiApiKey,
+            model = state.geminiModel,
+            questionText = qText,
+            options = opts,
+            correctIndex = record.correctIndex,
+            selectedIndex = record.selectedOriginalIndex,
+            existingReference = record.resolvedSource,
+            subjectName = unitName,
+            respondInBangla = respondInBangla
+        )
+        if (res is ExplainResult.Success) {
+            cacheExplanationPermanently(
+                track = attempt.track,
+                attemptId = attempt.id,
+                questionId = record.questionId,
+                source = res.source,
+                explanation = res.explanation,
+                isBangla = respondInBangla
+            )
+        }
+        return res
+    }
+
+    private fun cacheExplanationPermanently(
+        track: ExamTrack,
+        attemptId: String,
+        questionId: String,
+        source: String,
+        explanation: String,
+        isBangla: Boolean
+    ) {
+        val patchRecord: (AttemptQuestionRecord) -> AttemptQuestionRecord = { rec ->
+            if (rec.questionId != questionId) rec
+            else rec.copy(
+                reference = if (rec.reference.isBlank()) source else rec.reference,
+                sourceLabel = source.ifBlank { rec.sourceLabel },
+                explanationEn = if (!isBangla || rec.explanationEn.isBlank()) explanation else rec.explanationEn,
+                explanationBn = if (isBangla || rec.explanationBn.isBlank()) explanation else rec.explanationBn
+            )
+        }
+        val patchQuestion: (McqQuestion) -> McqQuestion = { q ->
+            if (q.id != questionId) q
+            else q.copy(
+                reference = if (q.reference.isBlank()) source else q.reference,
+                explanationEn = if (!isBangla || q.explanationEn.isBlank()) explanation else q.explanationEn,
+                explanationBn = if (isBangla || q.explanationBn.isBlank()) explanation else q.explanationBn
+            )
+        }
+
+        val state = _uiState.value
+        val updatedActive = state.activeResult?.let { att ->
+            if (att.id == attemptId) att.copy(records = att.records.map(patchRecord)) else att
+        }
+
+        when (track) {
+            ExamTrack.BAR_COUNCIL -> {
+                val updatedHistory = state.history.map { att ->
+                    if (att.id == attemptId) att.copy(records = att.records.map(patchRecord)) else att
+                }
+                val updatedQs = state.allQuestions.map(patchQuestion)
+                val customOnly = updatedQs.filter { it.isCustom }
+                viewModelScope.launch(Dispatchers.IO) {
+                    storage.saveHistory(updatedHistory)
+                    if (customOnly.any { it.id == questionId }) storage.saveCustomQuestions(customOnly)
+                }
+                _uiState.update { it.copy(history = updatedHistory, allQuestions = updatedQs, activeResult = updatedActive) }
+            }
+            ExamTrack.BCS_PRELIM -> {
+                val updatedHistory = state.bcsHistory.map { att ->
+                    if (att.id == attemptId) att.copy(records = att.records.map(patchRecord)) else att
+                }
+                val updatedQs = state.bcsQuestions.map(patchQuestion)
+                val savedOnly = updatedQs.filter { it.isCustom }
+                viewModelScope.launch(Dispatchers.IO) {
+                    storage.saveBcsHistory(updatedHistory)
+                    storage.saveBcsQuestions(savedOnly)
+                }
+                _uiState.update { it.copy(bcsHistory = updatedHistory, bcsQuestions = updatedQs, activeResult = updatedActive) }
+            }
+            ExamTrack.BANK_JOB -> {
+                val updatedHistory = state.bankHistory.map { att ->
+                    if (att.id == attemptId) att.copy(records = att.records.map(patchRecord)) else att
+                }
+                val updatedQs = state.bankQuestions.map(patchQuestion)
+                val savedOnly = updatedQs.filter { it.isCustom }
+                viewModelScope.launch(Dispatchers.IO) {
+                    storage.saveBankHistory(updatedHistory)
+                    storage.saveBankQuestions(savedOnly)
+                }
+                _uiState.update { it.copy(bankHistory = updatedHistory, bankQuestions = updatedQs, activeResult = updatedActive) }
+            }
+            ExamTrack.POLICE_SI -> {
+                val updatedHistory = state.policeSiHistory.map { att ->
+                    if (att.id == attemptId) att.copy(records = att.records.map(patchRecord)) else att
+                }
+                val updatedQs = state.policeSiQuestions.map(patchQuestion)
+                val savedOnly = updatedQs.filter { it.isCustom }
+                viewModelScope.launch(Dispatchers.IO) {
+                    storage.savePoliceSiHistory(updatedHistory)
+                    storage.savePoliceSiQuestions(savedOnly)
+                }
+                _uiState.update { it.copy(policeSiHistory = updatedHistory, policeSiQuestions = updatedQs, activeResult = updatedActive) }
+            }
+            ExamTrack.CUSTOM_JOBS -> {
+                val trackId = state.activeCustomJobId
+                val updatedHistory = state.customJobHistory.map { att ->
+                    if (att.id == attemptId) att.copy(records = att.records.map(patchRecord)) else att
+                }
+                val updatedQs = state.customJobQuestions.map(patchQuestion)
+                viewModelScope.launch(Dispatchers.IO) {
+                    storage.saveCustomJobHistory(trackId, updatedHistory)
+                    storage.saveCustomJobQuestions(trackId, updatedQs)
+                }
+                _uiState.update { it.copy(customJobHistory = updatedHistory, customJobQuestions = updatedQs, activeResult = updatedActive) }
+            }
         }
     }
 

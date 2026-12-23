@@ -1,6 +1,9 @@
 package com.example
 
+import android.hardware.display.DisplayManager
+import android.os.Build
 import android.os.Bundle
+import android.view.Display
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -16,12 +19,14 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -31,10 +36,12 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.stringsFor
 import com.example.model.ActiveScreen
 import com.example.model.AppTab
+import com.example.model.PerformanceMode
 import com.example.ui.components.AmbientTrackBackground
 import com.example.ui.components.AppTopBar
 import com.example.ui.components.BrandedSplashOverlay
 import com.example.ui.components.FloatingGlassBottomDock
+import com.example.ui.components.LocalPerformanceMode
 import com.example.ui.screens.AboutSettingsScreen
 import com.example.ui.screens.ExamResultScreen
 import com.example.ui.screens.ExamRunScreen
@@ -45,14 +52,94 @@ import com.example.ui.screens.MoreJobsHubScreen
 import com.example.ui.screens.PdfImportScreen
 import com.example.ui.theme.BarCouncilTheme
 import com.example.viewmodel.PrepViewModel
+import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
+    private var currentPerfMode: PerformanceMode = PerformanceMode.AUTO
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val maxHz = applyAdaptiveRefreshRate(currentPerfMode)
         setContent {
             val viewModel: PrepViewModel = viewModel()
+            val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+            LaunchedEffect(maxHz) {
+                if (maxHz > 0) viewModel.setDetectedRefreshRate(maxHz)
+            }
+
+            LaunchedEffect(state.performanceMode) {
+                currentPerfMode = state.performanceMode
+                val detected = applyAdaptiveRefreshRate(state.performanceMode)
+                if (detected > 0) viewModel.setDetectedRefreshRate(detected)
+            }
+
+            // Lightweight live frame-rate delta probe (runs briefly on launch)
+            LaunchedEffect(Unit) {
+                runCatching {
+                    val deltas = mutableListOf<Long>()
+                    var prev = 0L
+                    repeat(20) {
+                        withFrameNanos { now ->
+                            if (prev > 0L) {
+                                val dt = now - prev
+                                if (dt in 3_000_000L..40_000_000L) deltas.add(dt)
+                            }
+                            prev = now
+                        }
+                    }
+                    if (deltas.size >= 5) {
+                        val medianNs = deltas.sorted()[deltas.size / 2]
+                        val hz = (1_000_000_000.0 / medianNs).roundToInt()
+                        viewModel.setDetectedRefreshRate(hz)
+                    }
+                }
+            }
+
             BarCouncilApp(viewModel = viewModel)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        applyAdaptiveRefreshRate(currentPerfMode)
+    }
+
+    /**
+     * Automatically selects the highest supported Display.Mode refresh rate (e.g., 144Hz / 120Hz / 90Hz)
+     * matching the current display resolution when in Auto or Ultra Smooth mode, or yields to the OS
+     * in Battery Saver mode. Wrapped safely so it degrades cleanly across all Android versions.
+     */
+    private fun applyAdaptiveRefreshRate(mode: PerformanceMode): Int {
+        return try {
+            val dm = getSystemService(DisplayManager::class.java)
+            val activeDisplay: Display = dm?.getDisplay(Display.DEFAULT_DISPLAY) ?: return 60
+            val currentMode = activeDisplay.mode
+            val supportedModes = activeDisplay.supportedModes
+            val sameResModes = supportedModes.filter {
+                it.physicalWidth == currentMode.physicalWidth &&
+                    it.physicalHeight == currentMode.physicalHeight
+            }.ifEmpty { supportedModes.toList() }
+
+            val bestMode = sameResModes.maxByOrNull { it.refreshRate } ?: currentMode
+            val maxHz = bestMode.refreshRate.roundToInt().coerceIn(30, 240)
+
+            val params = window.attributes
+            val targetModeId = if (mode == PerformanceMode.BATTERY_SAVER) 0 else bestMode.modeId
+            if (params.preferredDisplayModeId != targetModeId) {
+                params.preferredDisplayModeId = targetModeId
+                window.attributes = params
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && mode != PerformanceMode.BATTERY_SAVER) {
+                // Reinforce highest refresh rate smoothly on Android 11+
+                val lp = window.attributes
+                lp.preferredRefreshRate = bestMode.refreshRate
+                window.attributes = lp
+            }
+            maxHz
+        } catch (_: Throwable) {
+            60
         }
     }
 }
@@ -71,6 +158,7 @@ fun BarCouncilApp(viewModel: PrepViewModel) {
         }
     }
 
+    CompositionLocalProvider(LocalPerformanceMode provides state.performanceMode) {
     BarCouncilTheme(
         darkTheme = state.darkMode,
         isBangla = state.language.isBangla,
@@ -112,6 +200,10 @@ fun BarCouncilApp(viewModel: PrepViewModel) {
                                 filter = state.resultFilter,
                                 darkMode = state.darkMode,
                                 strings = strings,
+                                explainingIds = state.explainingQuestionIds,
+                                explainAllInProgress = state.explainAllInProgress,
+                                onGenerateExplanation = viewModel::generateExplanationForRecord,
+                                onExplainAllMissing = { viewModel.explainAllMissingInAttempt(result) },
                                 onSelectFilter = viewModel::setResultFilter,
                                 onRetakeWrong = { viewModel.retakeWrongQuestions(result) },
                                 onBack = viewModel::navigateBackToTabs
@@ -248,6 +340,7 @@ fun BarCouncilApp(viewModel: PrepViewModel) {
                                                     strings = strings,
                                                     onToggleDarkMode = viewModel::toggleDarkMode,
                                                     onSetLanguage = viewModel::setLanguage,
+                                                    onSetPerformanceMode = viewModel::setPerformanceMode,
                                                     onSaveApiKey = viewModel::saveGeminiApiKey,
                                                     onClearApiKey = viewModel::clearGeminiApiKey,
                                                     onSaveGeminiModel = viewModel::saveGeminiModel,
@@ -279,5 +372,6 @@ fun BarCouncilApp(viewModel: PrepViewModel) {
                 onFinished = { showSplash = false }
             )
         }
+    }
     }
 }

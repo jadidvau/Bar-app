@@ -24,6 +24,11 @@ sealed class AiGenResult {
     data class Error(val message: String, val isMissingKey: Boolean = false) : AiGenResult()
 }
 
+sealed class ExplainResult {
+    data class Success(val source: String, val explanation: String) : ExplainResult()
+    data class Error(val message: String, val isMissingKey: Boolean = false) : ExplainResult()
+}
+
 object GeminiMcqGenerator {
     const val DEFAULT_MODEL = "gemini-3.5-flash-lite"
     val PRESET_MODELS = listOf(
@@ -276,8 +281,8 @@ Return a JSON array of exactly $count objects. Every object MUST include:
 - optionsEn: array of exactly 4 distinct plausible options
 - optionsBn: array of exactly 4 matching Bangla options
 - correctIndex: integer 0..3
-- reference: concise source/subject tag (e.g., "BCS Pattern • Constitution")
-- explanationEn, explanationBn: clear concise explanation of why the correct answer is right.
+- reference: concise source/subject tag (e.g., "45th BCS Preliminary • Constitution")
+- explanationEn, explanationBn: clear detailed explanation explaining BOTH why the correct answer is right AND why the main distractors are wrong.
 """.trimIndent()
 
         return callGeminiStructured(
@@ -341,8 +346,8 @@ Return a JSON array of exactly $count objects. Every object MUST include:
 - optionsEn: array of exactly 4 distinct plausible options
 - optionsBn: array of exactly 4 matching Bangla options
 - correctIndex: integer 0..3
-- reference: concise source/syllabus tag (e.g., "BB AD Pattern • Monetary Policy")
-- explanationEn, explanationBn: clear concise explanation (for Math/Analytical, include exact step-by-step calculations).
+- reference: concise source/syllabus tag (e.g., "Bangladesh Bank AD • Monetary Policy")
+- explanationEn, explanationBn: clear detailed explanation explaining why the right answer is correct and why the distractors are wrong (for Math/Analytical, include exact step-by-step calculations).
 """.trimIndent()
 
         return callGeminiStructured(
@@ -399,8 +404,8 @@ Return a JSON array of exactly $count objects. Every object MUST include:
 - optionsEn: array of exactly 4 distinct plausible options
 - optionsBn: array of exactly 4 matching Bangla options
 - correctIndex: integer 0..3
-- reference: concise citation (e.g., "CrPC 1898 • s.154" or "Police SI • Psychology")
-- explanationEn, explanationBn: clear concise explanation.
+- reference: concise citation (e.g., "CrPC 1898, Section 154" or "Police SI • Psychology")
+- explanationEn, explanationBn: clear detailed explanation explaining why the right option is correct and why the key distractors are wrong.
 """.trimIndent()
 
         return callGeminiStructured(
@@ -743,6 +748,127 @@ Return a JSON array of exactly $safeCount objects, each with:
             }
         } catch (e: Exception) {
             AiGenResult.Error(e.localizedMessage ?: "Network error contacting Gemini API. Check connection and API key.")
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    suspend fun explainQuestion(
+        apiKey: String,
+        model: String = DEFAULT_MODEL,
+        questionText: String,
+        options: List<String>,
+        correctIndex: Int,
+        selectedIndex: Int?,
+        existingReference: String,
+        subjectName: String,
+        respondInBangla: Boolean
+    ): ExplainResult = withContext(Dispatchers.IO) {
+        val cleanKey = apiKey.trim()
+        if (cleanKey.isEmpty()) {
+            return@withContext ExplainResult.Error(
+                message = "No Gemini API key configured. Add your key in About & Settings to generate explanations.",
+                isMissingKey = true
+            )
+        }
+        val optLines = options.mapIndexed { i, opt -> "${'A' + i}. $opt" }.joinToString("\n")
+        val correctLetter = ('A' + correctIndex.coerceIn(0, (options.size - 1).coerceAtLeast(0)))
+        val correctText = options.getOrElse(correctIndex) { "" }
+        val userChoiceNote = if (selectedIndex != null && selectedIndex != correctIndex && selectedIndex in options.indices) {
+            val uLetter = 'A' + selectedIndex
+            "The student selected WRONG option $uLetter (${options[selectedIndex]}). Explicitly explain why option $uLetter is wrong."
+        } else if (selectedIndex == correctIndex) {
+            "The student answered correctly. Reinforce why option $correctLetter is right and briefly note why the main distractors are incorrect."
+        } else {
+            "The student left this question unanswered. Explain clearly why option $correctLetter is right and briefly clarify key distractors."
+        }
+
+        val langRule = if (respondInBangla) {
+            "CRITICAL LANGUAGE RULE: Write the entire explanation in clear, natural, exam-ready **Bangla**. Keep short statutory citations (e.g., CPC 1908, Section 11) accurate."
+        } else {
+            "CRITICAL LANGUAGE RULE: Write the entire explanation in clear, crisp, exam-ready **English**."
+        }
+
+        val prompt = """
+You are an expert Bangladeshi competitive exam tutor (Bar Council, BCS Preliminary, Bank Job, Police SI).
+Provide a thorough, concise explanation and accurate short source citation for the following MCQ.
+
+Subject: $subjectName
+Existing reference hint: ${existingReference.ifBlank { "None" }}
+Question: $questionText
+Options:
+$optLines
+Correct Option: $correctLetter ($correctText)
+$userChoiceNote
+$langRule
+
+Return ONLY a JSON object with:
+- source: concise real source tag (e.g., "CPC 1908, Section 11", "Penal Code 1860, s.300", "45th BCS Preliminary", "Bangladesh Bank AD")
+- explanation: clear 2-4 sentence explanation stating why the right option is correct (and if wrong was picked, why that chosen option is wrong).
+""".trimIndent()
+
+        var conn: HttpURLConnection? = null
+        try {
+            val url = URL("${buildEndpoint(model)}?key=$cleanKey")
+            conn = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 20000
+                readTimeout = 45000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+            }
+            val body = JSONObject().apply {
+                put("contents", JSONArray().put(
+                    JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt)))
+                ))
+                put("generationConfig", JSONObject().apply {
+                    put("temperature", 0.3)
+                    put("responseMimeType", "application/json")
+                    put("responseSchema", JSONObject().apply {
+                        put("type", "OBJECT")
+                        put("properties", JSONObject().apply {
+                            put("source", JSONObject().put("type", "STRING"))
+                            put("explanation", JSONObject().put("type", "STRING"))
+                        })
+                        put("required", JSONArray(listOf("source", "explanation")))
+                    })
+                })
+            }
+            OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
+                writer.write(body.toString())
+                writer.flush()
+            }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val rawResp = BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { it.readText() }
+            if (code !in 200..299) {
+                val errMsg = runCatching {
+                    JSONObject(rawResp).getJSONObject("error").getString("message")
+                }.getOrDefault("Gemini API error (HTTP $code)")
+                return@withContext ExplainResult.Error(errMsg)
+            }
+            val root = JSONObject(rawResp)
+            val text = root.getJSONArray("candidates")
+                .getJSONObject(0)
+                .getJSONObject("content")
+                .getJSONArray("parts")
+                .getJSONObject(0)
+                .getString("text")
+                .trim()
+                .removePrefix("```json")
+                .removePrefix("```")
+                .removeSuffix("```")
+                .trim()
+            val obj = JSONObject(text)
+            val source = obj.optString("source", existingReference.ifBlank { subjectName }).trim()
+            val explanation = obj.optString("explanation", "").trim()
+            if (explanation.isBlank()) {
+                ExplainResult.Error("Gemini returned an empty explanation. Please try again.")
+            } else {
+                ExplainResult.Success(source = source, explanation = explanation)
+            }
+        } catch (e: Exception) {
+            ExplainResult.Error(e.localizedMessage ?: "Network error contacting Gemini API.")
         } finally {
             conn?.disconnect()
         }

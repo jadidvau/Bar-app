@@ -35,6 +35,23 @@ enum class DifficultyLevel {
     HARD
 }
 
+enum class PerformanceMode(val id: String) {
+    AUTO("auto"),
+    ULTRA_SMOOTH("ultra"),
+    BATTERY_SAVER("battery");
+
+    companion object {
+        fun fromId(raw: String?): PerformanceMode =
+            entries.firstOrNull { it.id == raw } ?: AUTO
+    }
+}
+
+fun String.containsBanglaScript(): Boolean {
+    if (isEmpty()) return false
+    val bnCount = count { it in '\u0980'..'\u09FF' }
+    return bnCount >= 2 || bnCount.toFloat() / length.coerceAtLeast(1) >= 0.15f
+}
+
 enum class ExamTrack(val defaultNegativePenalty: Double) {
     BAR_COUNCIL(0.25),
     BCS_PRELIM(0.50),
@@ -212,13 +229,42 @@ data class AttemptQuestionRecord(
     val lockedDisplayIndex: Int?,
     val reference: String,
     val explanationEn: String,
-    val explanationBn: String
+    val explanationBn: String,
+    val sourceLabel: String = ""
 ) {
     val isAnswered: Boolean get() = lockedDisplayIndex != null
     val selectedOriginalIndex: Int? get() = lockedDisplayIndex?.let { optionOrder.getOrNull(it) }
     val isCorrect: Boolean get() = selectedOriginalIndex == correctIndex
     val isWrong: Boolean get() = lockedDisplayIndex != null && !isCorrect
     val correctDisplayIndex: Int get() = optionOrder.indexOf(correctIndex).coerceAtLeast(0)
+    val resolvedSource: String get() = sourceLabel.ifBlank { reference }.trim()
+
+    val isMissingExplanation: Boolean
+        get() {
+            val en = explanationEn.trim()
+            val bn = explanationBn.trim()
+            val invalidSet = setOf("n/a", "none", "no explanation", "null", "-", "—")
+            val validEn = en.length >= 8 && en.lowercase() !in invalidSet
+            val validBn = bn.length >= 8 && bn.lowercase() !in invalidSet
+            return !validEn && !validBn
+        }
+
+    fun isQuestionBangla(appLanguageIsBn: Boolean): Boolean {
+        val enHasBn = questionEn.containsBanglaScript()
+        val bnHasBn = questionBn.containsBanglaScript()
+        return appLanguageIsBn || (enHasBn && bnHasBn) || (questionEn.isBlank() && bnHasBn)
+    }
+
+    fun displayExplanation(appLanguageIsBn: Boolean): String {
+        val preferBn = isQuestionBangla(appLanguageIsBn)
+        val en = explanationEn.trim()
+        val bn = explanationBn.trim()
+        return if (preferBn) {
+            bn.ifBlank { en }
+        } else {
+            en.ifBlank { bn }
+        }
+    }
 }
 
 data class ExamAttempt(

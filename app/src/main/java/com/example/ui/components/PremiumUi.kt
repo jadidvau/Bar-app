@@ -68,6 +68,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -94,6 +95,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.UiStrings
 import com.example.model.AppTab
+import com.example.model.PerformanceMode
 import com.example.ui.theme.CorrectEmerald
 import com.example.ui.theme.LocalTrackPalette
 import kotlinx.coroutines.delay
@@ -101,6 +103,8 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
+
+val LocalPerformanceMode = compositionLocalOf { PerformanceMode.AUTO }
 
 const val DEVELOPER_PORTFOLIO_URL = "https://jadidmollikiub.netlify.app/"
 
@@ -117,6 +121,10 @@ fun openExternalUrl(context: Context, url: String) {
  * Tactile spring scale press feedback reminiscent of iOS / Linear / Duolingo controls.
  */
 fun Modifier.springBounce(pressed: Boolean, pressedScale: Float = 0.96f): Modifier = composed {
+    val perfMode = LocalPerformanceMode.current
+    if (perfMode == PerformanceMode.BATTERY_SAVER) {
+        return@composed this
+    }
     val scale by animateFloatAsState(
         targetValue = if (pressed) pressedScale else 1f,
         animationSpec = spring(
@@ -140,16 +148,22 @@ fun AmbientTrackBackground(
     content: @Composable BoxScope.() -> Unit
 ) {
     val palette = LocalTrackPalette.current
-    val infinite = rememberInfiniteTransition(label = "ambientBreath")
-    val drift by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(7000, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "ambientDrift"
-    )
+    val perfMode = LocalPerformanceMode.current
+    val drift: Float = if (perfMode == PerformanceMode.BATTERY_SAVER) {
+        0.35f
+    } else {
+        val infinite = rememberInfiniteTransition(label = "ambientBreath")
+        val animated by infinite.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(if (perfMode == PerformanceMode.ULTRA_SMOOTH) 6000 else 8000, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "ambientDrift"
+        )
+        animated
+    }
 
     Box(
         modifier = modifier

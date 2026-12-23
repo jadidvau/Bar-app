@@ -34,6 +34,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Cancel
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -43,6 +44,7 @@ import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -94,11 +96,17 @@ fun ExamResultScreen(
     filter: ResultFilter,
     darkMode: Boolean,
     strings: UiStrings,
+    explainingIds: Set<String> = emptySet(),
+    explainAllInProgress: Boolean = false,
+    onGenerateExplanation: (AttemptQuestionRecord) -> Unit = {},
+    onExplainAllMissing: () -> Unit = {},
     onSelectFilter: (ResultFilter) -> Unit,
     onRetakeWrong: () -> Unit,
     onBack: () -> Unit
 ) {
     BackHandler { onBack() }
+
+    val missingCount = remember(attempt.records) { attempt.records.count { it.isMissingExplanation } }
 
     val palette = LocalTrackPalette.current
     val filtered = attempt.records.filter { rec ->
@@ -299,6 +307,49 @@ fun ExamResultScreen(
                             }
                         }
 
+                        if (missingCount > 0) {
+                            item {
+                                OutlinedButton(
+                                    onClick = onExplainAllMissing,
+                                    enabled = !explainAllInProgress,
+                                    shape = RoundedCornerShape(14.dp),
+                                    border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.65f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("explain_all_missing_button")
+                                ) {
+                                    if (explainAllInProgress) {
+                                        CircularProgressIndicator(
+                                            strokeWidth = 2.dp,
+                                            color = palette.accent,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            if (strings.isBn) "ব্যাখ্যা তৈরি হচ্ছে..." else "Generating Explanations...",
+                                            color = palette.accent,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    } else {
+                                        Icon(
+                                            Icons.Rounded.AutoAwesome,
+                                            contentDescription = null,
+                                            tint = palette.accent,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            if (strings.isBn) "অনুপস্থিত সব ব্যাখ্যা তৈরি করুন ($missingCount)"
+                                            else "Explain All Missing ($missingCount)",
+                                            color = palette.accent,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
                         // Filter Chips
                         item {
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -324,13 +375,15 @@ fun ExamResultScreen(
                             }
                         }
 
-                        // Question Review Cards with Expandable Explanations
+                        // Question Review Cards with Always-Available Explanations & Source Tags
                         itemsIndexed(filtered, key = { idx, r -> "${r.questionId}_$idx" }) { idx, record ->
                             ReviewQuestionCard(
                                 number = idx + 1,
                                 record = record,
                                 darkMode = darkMode,
-                                strings = strings
+                                strings = strings,
+                                isGeneratingExplanation = record.questionId in explainingIds,
+                                onGenerateExplanation = { onGenerateExplanation(record) }
                             )
                         }
                     }
@@ -381,14 +434,18 @@ private fun ReviewQuestionCard(
     number: Int,
     record: AttemptQuestionRecord,
     darkMode: Boolean,
-    strings: UiStrings
+    strings: UiStrings,
+    isGeneratingExplanation: Boolean,
+    onGenerateExplanation: () -> Unit
 ) {
     val palette = LocalTrackPalette.current
     val act = BcsRegistry.findUnitAnywhere(record.actId)
     val correctBg = if (darkMode) CorrectEmeraldBgDark else CorrectEmeraldBgLight
     val wrongBg = if (darkMode) WrongCrimsonBgDark else WrongCrimsonBgLight
-    val optionsList = if (strings.isBn) record.optionsBn else record.optionsEn
-    var expanded by remember(record.questionId) { mutableStateOf(number <= 2 || record.isWrong) }
+    val useBn = record.isQuestionBangla(strings.isBn)
+    val optionsList = if (useBn) record.optionsBn.ifEmpty { record.optionsEn } else record.optionsEn.ifEmpty { record.optionsBn }
+    // Always expanded for EVERY answer (Correct, Wrong, and Unanswered)
+    var expanded by remember(record.questionId) { mutableStateOf(true) }
     val chevronRot by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
         animationSpec = tween(220),
@@ -504,11 +561,29 @@ private fun ReviewQuestionCard(
                 )
             }
 
-            // Expandable "Why Right / Why Wrong" Explanation Card
+            // Always-Visible Explanation Card with Source Badge & Auto-Explain Fallback
+            val explainAccent = when {
+                record.isCorrect -> CorrectEmerald
+                record.isWrong -> WrongCrimson
+                else -> palette.accent
+            }
+            val explainBg = when {
+                record.isCorrect -> CorrectEmerald.copy(alpha = if (palette.isDark) 0.12f else 0.08f)
+                record.isWrong -> WrongCrimson.copy(alpha = if (palette.isDark) 0.12f else 0.07f)
+                else -> palette.accentSoft
+            }
+            val explainHeaderText = when {
+                record.isCorrect -> if (useBn) "সঠিক উত্তরের ব্যাখ্যা" else "Why this answer is right"
+                record.isWrong -> if (useBn) "কেন ভুল ও সঠিক উত্তরের ব্যাখ্যা" else "Why wrong & why right answer"
+                else -> if (useBn) "সঠিক উত্তর ও ব্যাখ্যা" else "Correct answer & explanation"
+            }
+            val sourceText = record.resolvedSource.ifBlank { act?.nameEn ?: "Study Bank" }
+            val explanationBody = record.displayExplanation(strings.isBn)
+
             Surface(
                 shape = RoundedCornerShape(14.dp),
-                color = palette.accentSoft,
-                border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.35f)),
+                color = explainBg,
+                border = BorderStroke(1.dp, explainAccent.copy(alpha = 0.42f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
@@ -525,25 +600,27 @@ private fun ReviewQuestionCard(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f)
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Lightbulb,
                                 contentDescription = null,
-                                tint = palette.accent,
+                                tint = explainAccent,
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
-                                text = strings.whyRightTitle,
+                                text = explainHeaderText,
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = palette.accent
+                                color = explainAccent,
+                                maxLines = 1
                             )
                         }
                         Icon(
                             imageVector = Icons.Rounded.ExpandMore,
                             contentDescription = if (expanded) "Collapse explanation" else "Expand explanation",
-                            tint = palette.accent,
+                            tint = explainAccent,
                             modifier = Modifier
                                 .size(20.dp)
                                 .graphicsLayer { rotationZ = chevronRot }
@@ -551,15 +628,99 @@ private fun ReviewQuestionCard(
                     }
                     AnimatedVisibility(
                         visible = expanded,
-                        enter = expandVertically(tween(240)) + fadeIn(tween(200)),
-                        exit = shrinkVertically(tween(200)) + fadeOut(tween(150))
+                        enter = expandVertically(tween(220)) + fadeIn(tween(180)),
+                        exit = shrinkVertically(tween(180)) + fadeOut(tween(140))
                     ) {
-                        Text(
-                            text = if (strings.isBn) record.explanationBn else record.explanationEn,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
-                        )
+                        Column(
+                            modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            // Compact Source / Reference Badge
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (palette.isDark) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.85f),
+                                border = BorderStroke(1.dp, explainAccent.copy(alpha = 0.35f))
+                            ) {
+                                Text(
+                                    text = if (useBn) "সূত্র: $sourceText" else "Source: $sourceText",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = explainAccent,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+
+                            // Contrast line when user answered wrong
+                            if (record.isWrong) {
+                                val userDisp = record.lockedDisplayIndex
+                                val userLetter = if (userDisp != null) optionLetter(userDisp, useBn) else "?"
+                                val rightLetter = optionLetter(record.correctDisplayIndex, useBn)
+                                Text(
+                                    text = if (useBn) {
+                                        "আপনার উত্তর: $userLetter (ভুল) • সঠিক উত্তর: $rightLetter"
+                                    } else {
+                                        "Your choice: $userLetter (Wrong) • Correct choice: $rightLetter"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = WrongCrimson
+                                )
+                            }
+
+                            if (!record.isMissingExplanation) {
+                                Text(
+                                    text = explanationBody,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            } else {
+                                Text(
+                                    text = if (useBn) {
+                                        "এই সিঙ্ক করা বা ইমপোর্ট করা প্রশ্নে এখনো ব্যাখ্যা যুক্ত হয়নি।"
+                                    } else {
+                                        "This synced or imported question doesn't have an explanation yet."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Button(
+                                    onClick = onGenerateExplanation,
+                                    enabled = !isGeneratingExplanation,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = palette.accent,
+                                        contentColor = Color(0xFF0A1220)
+                                    ),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .testTag("generate_explain_${record.questionId}")
+                                ) {
+                                    if (isGeneratingExplanation) {
+                                        CircularProgressIndicator(
+                                            strokeWidth = 2.dp,
+                                            color = Color(0xFF0A1220),
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            if (useBn) "ব্যাখ্যা তৈরি হচ্ছে..." else "Generating...",
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    } else {
+                                        Icon(
+                                            Icons.Rounded.AutoAwesome,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            if (useBn) "ব্যাখ্যা + সূত্র তৈরি করুন" else "Generate Explanation + Source",
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }

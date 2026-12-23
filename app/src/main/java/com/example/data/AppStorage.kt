@@ -12,6 +12,7 @@ import com.example.model.ExamMode
 import com.example.model.ExamTrack
 import com.example.model.LawAct
 import com.example.model.McqQuestion
+import com.example.model.PerformanceMode
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -117,6 +118,12 @@ class AppStorage(private val context: Context) {
         val normalized = GeminiMcqGenerator.normalizeModelId(model)
         prefs.edit().putString("gemini_model", normalized).apply()
     }
+
+    fun loadPerformanceMode(): PerformanceMode =
+        PerformanceMode.fromId(prefs.getString("performance_mode", PerformanceMode.AUTO.id))
+
+    fun savePerformanceMode(mode: PerformanceMode) =
+        prefs.edit().putString("performance_mode", mode.id).apply()
 
     fun loadLastPdfText(): String = runCatching {
         if (lastPdfTextFile.exists()) lastPdfTextFile.readText(Charsets.UTF_8) else ""
@@ -314,7 +321,8 @@ class AppStorage(private val context: Context) {
                         lockedDisplayIndex = if (r.isNull("lockedDisplayIndex")) null else r.getInt("lockedDisplayIndex"),
                         reference = r.optString("reference", ""),
                         explanationEn = r.optString("explanationEn", ""),
-                        explanationBn = r.optString("explanationBn", r.optString("explanationEn", ""))
+                        explanationBn = r.optString("explanationBn", r.optString("explanationEn", "")),
+                        sourceLabel = r.optString("sourceLabel", r.optString("reference", ""))
                     )
                 )
             }
@@ -389,6 +397,7 @@ class AppStorage(private val context: Context) {
                     ro.put("reference", r.reference)
                     ro.put("explanationEn", r.explanationEn)
                     ro.put("explanationBn", r.explanationBn)
+                    if (r.sourceLabel.isNotBlank()) ro.put("sourceLabel", r.sourceLabel)
                     recArr.put(ro)
                 }
                 o.put("records", recArr)

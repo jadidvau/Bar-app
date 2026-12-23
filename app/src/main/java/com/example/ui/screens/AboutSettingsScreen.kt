@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -79,6 +80,7 @@ import com.example.data.GeminiMcqGenerator
 import com.example.data.UiStrings
 import com.example.model.AppLanguage
 import com.example.model.ExamTrack
+import com.example.model.PerformanceMode
 import com.example.ui.components.AppLogo
 import com.example.ui.components.DeveloperFooter
 import com.example.ui.components.GlassCard
@@ -98,6 +100,7 @@ fun AboutSettingsScreen(
     strings: UiStrings,
     onToggleDarkMode: () -> Unit,
     onSetLanguage: (AppLanguage) -> Unit,
+    onSetPerformanceMode: (PerformanceMode) -> Unit,
     onSaveApiKey: (String) -> Unit,
     onClearApiKey: () -> Unit,
     onSaveGeminiModel: (String) -> Unit,
@@ -311,6 +314,86 @@ fun AboutSettingsScreen(
                                 label = { Text("বাংলা") },
                                 modifier = Modifier.testTag("settings_lang_bn")
                             )
+                        }
+                    }
+                }
+            }
+
+            // Performance & Adaptive High Refresh Rate Card
+            item {
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Speed,
+                                    contentDescription = null,
+                                    tint = palette.accent,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = if (strings.isBn) "পারফরম্যান্স ও ডিসপ্লে" else "Performance & Display",
+                                    style = MaterialTheme.typography.titleSmall
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = palette.accent.copy(alpha = 0.14f)
+                            ) {
+                                Text(
+                                    text = "${state.detectedRefreshRateHz} Hz",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = palette.accent,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                        val statusBadge = when (state.performanceMode) {
+                            PerformanceMode.BATTERY_SAVER -> if (strings.isBn)
+                                "শনাক্তকৃত ডিসপ্লে: ${state.detectedRefreshRateHz} Hz • ব্যাটারি সেভার সক্রিয়"
+                            else "Detected Display: ${state.detectedRefreshRateHz} Hz • Battery Saver Active"
+                            PerformanceMode.ULTRA_SMOOTH -> if (strings.isBn)
+                                "শনাক্তকৃত ডিসপ্লে: ${state.detectedRefreshRateHz} Hz • সর্বোচ্চ স্মুথনেস সক্রিয়"
+                            else "Detected Display: ${state.detectedRefreshRateHz} Hz • Ultra Smooth ON"
+                            PerformanceMode.AUTO -> if (strings.isBn)
+                                "শনাক্তকৃত ডিসপ্লে: ${state.detectedRefreshRateHz} Hz • Adaptive Smoothness ON"
+                            else "Detected Display: ${state.detectedRefreshRateHz} Hz • Adaptive Smoothness ON"
+                        }
+                        Text(
+                            text = statusBadge,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            val modeOptions = listOf(
+                                PerformanceMode.AUTO to (if (strings.isBn) "অটো" else "Auto"),
+                                PerformanceMode.ULTRA_SMOOTH to (if (strings.isBn) "আল্ট্রা স্মুথ" else "Ultra Smooth"),
+                                PerformanceMode.BATTERY_SAVER to (if (strings.isBn) "ব্যাটারি সেভার" else "Battery Saver")
+                            )
+                            modeOptions.forEach { (mode, label) ->
+                                FilterChip(
+                                    selected = state.performanceMode == mode,
+                                    onClick = { onSetPerformanceMode(mode) },
+                                    label = { Text(label) },
+                                    modifier = Modifier.testTag("settings_perf_${mode.id}")
+                                )
+                            }
                         }
                     }
                 }
