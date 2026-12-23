@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Code
@@ -55,6 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -70,10 +73,13 @@ import com.example.data.UiStrings
 import com.example.model.AppLanguage
 import com.example.model.ExamTrack
 import com.example.ui.components.DeveloperFooter
+import com.example.ui.components.GlassCard
+import com.example.ui.components.PortfolioLinkButton
 import com.example.ui.theme.BrassGold
 import com.example.ui.theme.CorrectEmerald
 import com.example.ui.theme.LegalNavy
 import com.example.ui.theme.LegalNavyDark
+import com.example.ui.theme.LocalTrackPalette
 import com.example.ui.theme.WrongCrimson
 import com.example.viewmodel.PrepUiState
 
@@ -104,25 +110,33 @@ fun AboutSettingsScreen(
         contract = ActivityResultContracts.CreateDocument("application/json")
     ) { uri -> uri?.let(onExportJson) }
 
+    val palette = LocalTrackPalette.current
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 680.dp),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 108.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // App Identity Card
+            // App Identity Hero Card
             item {
-                Card(
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = LegalNavy),
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = palette.heroStart,
+                    border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.45f)),
+                    shadowElevation = 8.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(20.dp),
+                            .background(
+                                Brush.linearGradient(
+                                    colors = listOf(palette.heroStart, palette.heroMid, palette.heroEnd)
+                                )
+                            )
+                            .padding(22.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Image(
@@ -142,7 +156,7 @@ fun AboutSettingsScreen(
                         Text(
                             text = strings.appSubtitle,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = BrassGold
+                            color = palette.accent
                         )
                         Spacer(modifier = Modifier.height(10.dp))
                         Text(
@@ -153,12 +167,12 @@ fun AboutSettingsScreen(
                         Spacer(modifier = Modifier.height(10.dp))
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            color = Color.White.copy(alpha = 0.1f)
+                            color = Color.White.copy(alpha = 0.12f)
                         ) {
                             Text(
                                 text = "v1.0 • com.jadidmollik.barcouncilprep",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color.White.copy(alpha = 0.8f),
+                                color = Color.White.copy(alpha = 0.85f),
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
@@ -166,50 +180,73 @@ fun AboutSettingsScreen(
                 }
             }
 
-            // Developer Credit Card
+            // Executive Glass Developer Profile Card + Portfolio Link
             item {
-                Card(
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, BrassGold.copy(alpha = 0.55f))
+                GlassCard(
+                    shape = RoundedCornerShape(22.dp),
+                    borderColor = palette.accent.copy(alpha = 0.55f),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                            modifier = Modifier.size(48.dp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.School,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSecondaryContainer
+                            Surface(
+                                shape = CircleShape,
+                                color = palette.heroStart,
+                                border = BorderStroke(1.5.dp, palette.accent.copy(alpha = 0.75f)),
+                                modifier = Modifier.size(56.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = "JM",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = palette.accent
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(14.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = strings.developerLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                                Text(
+                                    text = strings.developerName,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.School,
+                                        contentDescription = null,
+                                        tint = palette.accent,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = strings.institutionName,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = palette.accent,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
                             }
                         }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column {
-                            Text(
-                                text = strings.developerLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                text = strings.developerName,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = strings.institutionName,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = BrassGold
-                            )
-                        }
+                        PortfolioLinkButton(
+                            strings = strings,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
             }

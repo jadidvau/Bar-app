@@ -70,8 +70,10 @@ import com.example.model.BankCategory
 import com.example.model.DifficultyLevel
 import com.example.model.ExamTrack
 import com.example.model.ParsedMcqDraft
+import com.example.ui.components.AiShimmerLoadingCard
 import com.example.ui.theme.BrassGold
 import com.example.ui.theme.LegalNavyDark
+import com.example.ui.theme.LocalTrackPalette
 import com.example.ui.theme.WarningAmber
 import com.example.viewmodel.PrepUiState
 
@@ -95,6 +97,7 @@ fun PdfImportScreen(
     onOpenSettingsForKey: () -> Unit,
     onClearAiError: () -> Unit
 ) {
+    val palette = LocalTrackPalette.current
     val isBankTarget = state.pdfTargetTrack == ExamTrack.BANK_JOB
     val context = LocalContext.current
     var activeSubTab by remember { mutableIntStateOf(0) }
@@ -140,7 +143,7 @@ fun PdfImportScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .widthIn(max = 680.dp),
-                    contentPadding = PaddingValues(16.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 108.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     // Card 1: Upload Bare Act PDF
@@ -234,8 +237,8 @@ fun PdfImportScreen(
                                     onClick = { pdfPicker.launch(arrayOf("application/pdf")) },
                                     shape = RoundedCornerShape(12.dp),
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = BrassGold,
-                                        contentColor = LegalNavyDark
+                                        containerColor = palette.accent,
+                                        contentColor = androidx.compose.ui.graphics.Color(0xFF0A1220)
                                     ),
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -416,38 +419,40 @@ fun PdfImportScreen(
                                     }
                                 }
 
+                                if (state.aiGenerating) {
+                                    AiShimmerLoadingCard(
+                                        statusText = state.aiLoadingText.ifBlank { "Generating MCQs..." }
+                                    )
+                                }
+
                                 Button(
                                     onClick = onGenerateFromBareAct,
                                     enabled = !state.aiGenerating,
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = palette.accent,
+                                        contentColor = androidx.compose.ui.graphics.Color(0xFF0A1220)
+                                    ),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(50.dp)
                                         .testTag("generate_from_bare_act_btn")
                                 ) {
-                                    if (state.aiGenerating) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(18.dp),
-                                            strokeWidth = 2.dp,
-                                            color = MaterialTheme.colorScheme.onPrimary
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text(state.aiLoadingText.ifBlank { "Generating..." }, maxLines = 1)
-                                    } else {
-                                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(20.dp))
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text(
-                                            text = if (isBankTarget) {
-                                                if (strings.isBn) "এই টেক্সট থেকে ব্যাংক MCQ তৈরি করুন"
-                                                else "Generate Bank MCQs from Text"
-                                            } else {
-                                                if (strings.isBn) "এই আইন/ধারা থেকে MCQ তৈরি করুন"
-                                                else "Generate MCQs from This Act/Section"
-                                            },
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1
-                                        )
-                                    }
+                                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(20.dp))
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = if (state.aiGenerating) {
+                                            if (strings.isBn) "তৈরি হচ্ছে..." else "Generating..."
+                                        } else if (isBankTarget) {
+                                            if (strings.isBn) "এই টেক্সট থেকে ব্যাংক MCQ তৈরি করুন"
+                                            else "Generate Bank MCQs from Text"
+                                        } else {
+                                            if (strings.isBn) "এই আইন/ধারা থেকে MCQ তৈরি করুন"
+                                            else "Generate MCQs from This Act/Section"
+                                        },
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
+                                    )
                                 }
                             }
                         }
@@ -555,7 +560,10 @@ fun PdfImportScreen(
                             if (searchQuery.isBlank()) all
                             else all.filter { it.contains(searchQuery, ignoreCase = true) }
                         }
-                        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        LazyColumn(
+                            contentPadding = PaddingValues(bottom = 108.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
                             items(paragraphs.size) { idx ->
                                 Surface(
                                     shape = RoundedCornerShape(14.dp),

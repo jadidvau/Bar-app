@@ -50,9 +50,10 @@ import androidx.compose.material3.FilterChipDefaults
 import com.example.data.UiStrings
 import com.example.model.ExamAttempt
 import com.example.model.ExamTrack
+import com.example.ui.components.GlassCard
 import com.example.ui.components.formatDuration
-import com.example.ui.theme.BrassGold
 import com.example.ui.theme.CorrectEmerald
+import com.example.ui.theme.LocalTrackPalette
 import com.example.ui.theme.WrongCrimson
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -71,6 +72,7 @@ fun HistoryScreen(
     onDeleteAttempt: (String) -> Unit,
     onClearAll: () -> Unit
 ) {
+    val palette = LocalTrackPalette.current
     var confirmClear by remember { mutableStateOf(false) }
     val dateFmt = remember { SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.US) }
 
@@ -99,8 +101,8 @@ fun HistoryScreen(
                     .weight(1f)
                     .testTag("history_track_bar"),
                 colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                    selectedContainerColor = palette.accent,
+                    selectedLabelColor = Color(0xFF0A1220)
                 )
             )
             FilterChip(
@@ -117,8 +119,8 @@ fun HistoryScreen(
                     .weight(1f)
                     .testTag("history_track_bcs"),
                 colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                    selectedContainerColor = palette.accent,
+                    selectedLabelColor = Color(0xFF0A1220)
                 )
             )
             FilterChip(
@@ -135,8 +137,8 @@ fun HistoryScreen(
                     .weight(1f)
                     .testTag("history_track_bank"),
                 colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                    selectedContainerColor = palette.accent,
+                    selectedLabelColor = Color(0xFF0A1220)
                 )
             )
         }
@@ -183,7 +185,7 @@ fun HistoryScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .widthIn(max = 680.dp),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 108.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     item {
@@ -194,7 +196,8 @@ fun HistoryScreen(
                         ) {
                             Text(
                                 text = "${strings.historyTitle} (${history.size})",
-                                style = MaterialTheme.typography.titleLarge
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold
                             )
                             TextButton(
                                 onClick = { confirmClear = true },
@@ -206,14 +209,12 @@ fun HistoryScreen(
                     }
 
                 items(history, key = { it.id }) { attempt ->
-                    Card(
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    GlassCard(
+                        shape = RoundedCornerShape(18.dp),
+                        borderColor = (if (attempt.passed) CorrectEmerald else WrongCrimson).copy(alpha = 0.25f),
+                        onClick = { onOpenAttempt(attempt) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .clickable { onOpenAttempt(attempt) }
                             .testTag("history_item_${attempt.id}")
                     ) {
                         Row(
@@ -241,6 +242,7 @@ fun HistoryScreen(
                                 Text(
                                     text = if (strings.isBn) attempt.titleBn else attempt.titleEn,
                                     style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
@@ -254,7 +256,7 @@ fun HistoryScreen(
                                         text = "${String.format(Locale.US, "%.2f", attempt.finalScore)}/${attempt.totalQuestions}",
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
-                                        color = BrassGold
+                                        color = palette.accent
                                     )
                                     Text(
                                         text = "✓ ${attempt.correctCount}  ✗ ${attempt.wrongCount}  • ${formatDuration(attempt.timeTakenSeconds)}",

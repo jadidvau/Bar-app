@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -31,6 +33,7 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -43,10 +46,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,8 +61,8 @@ import com.example.data.UiStrings
 import com.example.model.AppLanguage
 import com.example.model.AppTab
 import com.example.ui.theme.BrassGold
-import com.example.ui.theme.LegalNavy
 import com.example.ui.theme.LegalNavyDark
+import com.example.ui.theme.LocalTrackPalette
 import java.util.Locale
 
 fun formatDuration(totalSeconds: Int): String {
@@ -91,10 +97,15 @@ fun AppTopBar(
     onToggleDarkMode: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val palette = LocalTrackPalette.current
+    val headerBg by animateColorAsState(
+        targetValue = palette.dockSurface.copy(alpha = if (palette.isDark) 0.78f else 0.88f),
+        animationSpec = tween(350),
+        label = "topBarBg"
+    )
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 2.dp
+        color = headerBg
     ) {
         Column(modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars)) {
             Row(
@@ -105,23 +116,37 @@ fun AppTopBar(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(LegalNavy),
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(palette.heroStart, palette.heroEnd)
+                            )
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Gavel,
-                        contentDescription = null,
-                        tint = BrassGold,
-                        modifier = Modifier.size(21.dp)
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color.Transparent,
+                        border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.65f)),
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.Gavel,
+                                contentDescription = null,
+                                tint = palette.accent,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+                    }
                 }
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = strings.appName,
                         style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -129,7 +154,7 @@ fun AppTopBar(
                     Text(
                         text = strings.appSubtitle,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = palette.accent,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -142,8 +167,8 @@ fun AppTopBar(
                         .clickable(onClick = onToggleLanguage)
                         .testTag("header_language_toggle"),
                     shape = RoundedCornerShape(24.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    border = BorderStroke(1.dp, BrassGold.copy(alpha = 0.6f))
+                    color = palette.accentSoft,
+                    border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.6f))
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
@@ -153,11 +178,11 @@ fun AppTopBar(
                             text = if (language == AppLanguage.EN) "বাংলা" else "EN",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                            color = palette.accent
                         )
                     }
                 }
-                Spacer(modifier = Modifier.width(4.dp))
+                Spacer(modifier = Modifier.width(2.dp))
                 IconButton(
                     onClick = onToggleDarkMode,
                     modifier = Modifier.testTag("header_theme_toggle")
@@ -165,12 +190,14 @@ fun AppTopBar(
                     Icon(
                         imageVector = if (darkMode) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
                         contentDescription = if (darkMode) strings.lightMode else strings.darkMode,
-                        tint = MaterialTheme.colorScheme.onSurface,
+                        tint = if (darkMode) palette.accent else MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(22.dp)
                     )
                 }
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            HorizontalDivider(
+                color = if (palette.isDark) Color.White.copy(alpha = 0.08f) else Color(0xFFE2E8F0)
+            )
         }
     }
 }
@@ -231,17 +258,18 @@ fun CitationBadge(
     text: String,
     modifier: Modifier = Modifier
 ) {
+    val palette = LocalTrackPalette.current
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(8.dp),
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        border = BorderStroke(1.dp, BrassGold.copy(alpha = 0.55f))
+        color = palette.accentSoft,
+        border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.5f))
     ) {
         Text(
             text = text,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSecondaryContainer,
+            color = palette.accent,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -254,6 +282,8 @@ fun DeveloperFooter(
     strings: UiStrings,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val palette = LocalTrackPalette.current
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -261,7 +291,7 @@ fun DeveloperFooter(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         HorizontalDivider(
-            color = MaterialTheme.colorScheme.outlineVariant,
+            color = if (palette.isDark) Color.White.copy(alpha = 0.10f) else Color(0xFFE2E8F0),
             modifier = Modifier.padding(bottom = 12.dp)
         )
         Text(
@@ -276,5 +306,29 @@ fun DeveloperFooter(
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .clip(RoundedCornerShape(10.dp))
+                .clickable { openExternalUrl(context, DEVELOPER_PORTFOLIO_URL) }
+                .padding(horizontal = 10.dp, vertical = 6.dp)
+                .testTag("footer_portfolio_link"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = "jadidmollikiub.netlify.app",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = palette.accent
+            )
+            Icon(
+                imageVector = Icons.Rounded.OpenInNew,
+                contentDescription = "Visit Developer Portfolio",
+                tint = palette.accent,
+                modifier = Modifier.size(13.dp)
+            )
+        }
     }
 }

@@ -68,9 +68,11 @@ import com.example.model.DifficultyLevel
 import com.example.model.ExamConfig
 import com.example.model.ExamMode
 import com.example.model.ExamTrack
+import com.example.ui.components.AiShimmerLoadingCard
 import com.example.ui.theme.BrassGold
 import com.example.ui.theme.CorrectEmerald
 import com.example.ui.theme.LegalNavyDark
+import com.example.ui.theme.LocalTrackPalette
 import com.example.ui.theme.WarningAmber
 import com.example.viewmodel.PrepUiState
 import java.util.Locale
@@ -96,6 +98,7 @@ fun ExamsConfigScreen(
     onTakeRemaining: () -> Unit,
     onResetAndStart: () -> Unit
 ) {
+    val palette = LocalTrackPalette.current
     val track = state.activeTrack
     val isBcs = track == ExamTrack.BCS_PRELIM
     val isBank = track == ExamTrack.BANK_JOB
@@ -128,7 +131,7 @@ fun ExamsConfigScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 680.dp),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 108.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // Track Selector + Official BCS 200M/120m Preset
@@ -160,8 +163,8 @@ fun ExamsConfigScreen(
                                     .weight(1f)
                                     .testTag("exams_track_bar_chip"),
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                    selectedContainerColor = palette.accent,
+                                    selectedLabelColor = androidx.compose.ui.graphics.Color(0xFF0A1220)
                                 )
                             )
                             FilterChip(
@@ -178,8 +181,8 @@ fun ExamsConfigScreen(
                                     .weight(1f)
                                     .testTag("exams_track_bcs_chip"),
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                    selectedContainerColor = palette.accent,
+                                    selectedLabelColor = androidx.compose.ui.graphics.Color(0xFF0A1220)
                                 )
                             )
                             FilterChip(
@@ -196,8 +199,8 @@ fun ExamsConfigScreen(
                                     .weight(1f)
                                     .testTag("exams_track_bank_chip"),
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                    selectedContainerColor = palette.accent,
+                                    selectedLabelColor = androidx.compose.ui.graphics.Color(0xFF0A1220)
                                 )
                             )
                         }
@@ -899,27 +902,7 @@ fun ExamsConfigScreen(
 
             if (state.aiGenerating) {
                 item {
-                    Card(
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-                        border = BorderStroke(1.dp, BrassGold)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.5.dp, color = BrassGold)
-                            Text(
-                                text = state.aiLoadingText,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                        }
-                    }
+                    AiShimmerLoadingCard(statusText = state.aiLoadingText)
                 }
             }
 
@@ -978,7 +961,10 @@ fun ExamsConfigScreen(
                     onClick = onStartExam,
                     enabled = !state.aiGenerating && !state.autoAddGenerating,
                     shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = BrassGold, contentColor = LegalNavyDark),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = palette.accent,
+                        contentColor = androidx.compose.ui.graphics.Color(0xFF0A1220)
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(54.dp)

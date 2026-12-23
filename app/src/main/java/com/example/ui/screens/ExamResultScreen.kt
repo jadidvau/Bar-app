@@ -1,8 +1,16 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,19 +31,18 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Cancel
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -46,10 +53,16 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -58,15 +71,18 @@ import com.example.data.UiStrings
 import com.example.model.AttemptQuestionRecord
 import com.example.model.ExamAttempt
 import com.example.model.ResultFilter
+import com.example.ui.components.AmbientTrackBackground
+import com.example.ui.components.AnimatedCounterText
+import com.example.ui.components.CircularProgressRing
 import com.example.ui.components.CitationBadge
+import com.example.ui.components.ConfettiBurstOverlay
+import com.example.ui.components.GlassCard
 import com.example.ui.components.formatDuration
 import com.example.ui.components.optionLetter
-import com.example.ui.theme.BrassGold
 import com.example.ui.theme.CorrectEmerald
 import com.example.ui.theme.CorrectEmeraldBgDark
 import com.example.ui.theme.CorrectEmeraldBgLight
-import com.example.ui.theme.LegalNavy
-import com.example.ui.theme.LegalNavyDark
+import com.example.ui.theme.LocalTrackPalette
 import com.example.ui.theme.WrongCrimson
 import com.example.ui.theme.WrongCrimsonBgDark
 import com.example.ui.theme.WrongCrimsonBgLight
@@ -84,6 +100,7 @@ fun ExamResultScreen(
 ) {
     BackHandler { onBack() }
 
+    val palette = LocalTrackPalette.current
     val filtered = attempt.records.filter { rec ->
         when (filter) {
             ResultFilter.ALL -> true
@@ -93,206 +110,235 @@ fun ExamResultScreen(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-    ) {
-        // Header Bar
-        Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
-            Column(modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars)) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(
-                        onClick = onBack,
-                        modifier = Modifier.testTag("result_back_button")
-                    ) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = strings.backToHome)
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(strings.resultTitle, style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            text = if (strings.isBn) attempt.titleBn else attempt.titleEn,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = if (attempt.passed) CorrectEmerald else WrongCrimson
-                    ) {
-                        Text(
-                            text = if (attempt.passed) strings.passed else strings.failed,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+    AmbientTrackBackground {
+        Box(modifier = Modifier.fillMaxSize()) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                // Glass Header Bar
+                Surface(color = palette.dockSurface.copy(alpha = if (palette.isDark) 0.86f else 0.92f)) {
+                    Column(modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconButton(
+                                onClick = onBack,
+                                modifier = Modifier.testTag("result_back_button")
+                            ) {
+                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = strings.backToHome)
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    strings.resultTitle,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = if (strings.isBn) attempt.titleBn else attempt.titleEn,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.accent
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(20.dp),
+                                color = if (attempt.passed) CorrectEmerald else WrongCrimson
+                            ) {
+                                Text(
+                                    text = if (attempt.passed) strings.passed else strings.failed,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+                        HorizontalDivider(
+                            color = if (palette.isDark) Color.White.copy(alpha = 0.08f) else Color(0xFFE2E8F0)
                         )
                     }
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            }
-        }
 
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-            contentAlignment = Alignment.TopCenter
-        ) {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .widthIn(max = 680.dp)
-                    .windowInsetsPadding(WindowInsets.navigationBars),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                // Score Dashboard Card
-                item {
-                    Card(
-                        shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = LegalNavy),
-                        modifier = Modifier.fillMaxWidth()
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .widthIn(max = 680.dp)
+                            .windowInsetsPadding(WindowInsets.navigationBars),
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Column(
-                            modifier = Modifier.padding(18.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                        // Flagship Score Gauge Dashboard Card
+                        item {
+                            Surface(
+                                shape = RoundedCornerShape(24.dp),
+                                color = palette.heroStart,
+                                border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.45f)),
+                                shadowElevation = 10.dp,
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                Column {
-                                    Text(
-                                        text = strings.score,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = Color.White.copy(alpha = 0.78f)
-                                    )
-                                    Text(
-                                        text = "${String.format(Locale.US, "%.2f", attempt.finalScore)} / ${attempt.totalQuestions}",
-                                        style = MaterialTheme.typography.displaySmall,
-                                        color = BrassGold
-                                    )
-                                }
-                                Surface(
-                                    shape = CircleShape,
-                                    color = (if (attempt.passed) CorrectEmerald else WrongCrimson).copy(alpha = 0.25f),
-                                    border = BorderStroke(2.dp, if (attempt.passed) CorrectEmerald else WrongCrimson)
-                                ) {
-                                    Box(
-                                        modifier = Modifier.size(68.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = "${String.format(Locale.US, "%.0f", attempt.percentage)}%",
-                                            style = MaterialTheme.typography.titleLarge,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color.White
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(
+                                            Brush.linearGradient(
+                                                colors = listOf(palette.heroStart, palette.heroMid, palette.heroEnd)
+                                            )
                                         )
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(20.dp),
+                                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                Text(
+                                                    text = strings.score,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = Color.White.copy(alpha = 0.78f)
+                                                )
+                                                Text(
+                                                    text = "${String.format(Locale.US, "%.2f", attempt.finalScore)} / ${attempt.totalQuestions}",
+                                                    style = MaterialTheme.typography.displaySmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = palette.accent
+                                                )
+                                                if (attempt.percentage >= 70.0) {
+                                                    Text(
+                                                        text = if (strings.isBn) "অসাধারণ পারফরম্যান্স!" else "Outstanding performance!",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = CorrectEmerald
+                                                    )
+                                                }
+                                            }
+                                            // Animated Circular Score Gauge Ring
+                                            CircularProgressRing(
+                                                progress = (attempt.percentage.toFloat() / 100f).coerceIn(0f, 1f),
+                                                size = 92.dp,
+                                                strokeWidth = 8.dp,
+                                                trackColor = Color.White.copy(alpha = 0.14f),
+                                                indicatorColor = if (attempt.passed) CorrectEmerald else WrongCrimson
+                                            ) {
+                                                AnimatedCounterText(
+                                                    targetValue = attempt.percentage.toInt().coerceIn(0, 100),
+                                                    suffix = "%",
+                                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                                    color = Color.White
+                                                )
+                                            }
+                                        }
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            ScoreStatBox(strings.correct, "${attempt.correctCount}", CorrectEmerald, Modifier.weight(1f))
+                                            ScoreStatBox(strings.wrong, "${attempt.wrongCount}", WrongCrimson, Modifier.weight(1f))
+                                            ScoreStatBox(strings.unanswered, "${attempt.unansweredCount}", Color(0xFFB0C0D4), Modifier.weight(1f))
+                                            ScoreStatBox(strings.timeTaken, formatDuration(attempt.timeTakenSeconds), palette.accent, Modifier.weight(1f))
+                                        }
+                                        if (attempt.negativeMarkingEnabled) {
+                                            val penaltyLabel = String.format(Locale.US, "-%.2f", attempt.negativePenaltyPerWrong)
+                                            Text(
+                                                text = "${strings.deducted}: -${String.format(Locale.US, "%.2f", attempt.negativeMarksDeducted)} ($penaltyLabel)",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = Color.White.copy(alpha = 0.80f)
+                                            )
+                                        }
                                     }
                                 }
                             }
+                        }
+
+                        // Action Buttons
+                        item {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                ScoreStatBox(strings.correct, "${attempt.correctCount}", CorrectEmerald, Modifier.weight(1f))
-                                ScoreStatBox(strings.wrong, "${attempt.wrongCount}", WrongCrimson, Modifier.weight(1f))
-                                ScoreStatBox(strings.unanswered, "${attempt.unansweredCount}", Color(0xFF9EB0C4), Modifier.weight(1f))
-                                ScoreStatBox(strings.timeTaken, formatDuration(attempt.timeTakenSeconds), BrassGold, Modifier.weight(1f))
-                            }
-                            if (attempt.negativeMarkingEnabled) {
-                                val penaltyLabel = String.format(Locale.US, "-%.2f", attempt.negativePenaltyPerWrong)
-                                Text(
-                                    text = "${strings.deducted}: -${String.format(Locale.US, "%.2f", attempt.negativeMarksDeducted)} ($penaltyLabel)",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White.copy(alpha = 0.8f)
-                                )
+                                if (attempt.wrongCount > 0) {
+                                    Button(
+                                        onClick = onRetakeWrong,
+                                        shape = RoundedCornerShape(14.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = palette.accent,
+                                            contentColor = Color(0xFF0A1220)
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(48.dp)
+                                            .testTag("retake_wrong_button")
+                                    ) {
+                                        Icon(Icons.Rounded.Replay, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("${strings.retakeWrong} (${attempt.wrongCount})", maxLines = 1, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                                OutlinedButton(
+                                    onClick = onBack,
+                                    shape = RoundedCornerShape(14.dp),
+                                    border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.55f)),
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .then(if (attempt.wrongCount == 0) Modifier.fillMaxWidth() else Modifier)
+                                        .testTag("result_home_button")
+                                ) {
+                                    Icon(Icons.Rounded.Home, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(strings.backToHome)
+                                }
                             }
                         }
-                    }
-                }
 
-                // Action Buttons
-                item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        if (attempt.wrongCount > 0) {
-                            Button(
-                                onClick = onRetakeWrong,
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = BrassGold,
-                                    contentColor = LegalNavyDark
-                                ),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
-                                    .testTag("retake_wrong_button")
-                            ) {
-                                Icon(Icons.Rounded.Replay, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("${strings.retakeWrong} (${attempt.wrongCount})", maxLines = 1)
+                        // Filter Chips
+                        item {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                val tabs = listOf(
+                                    ResultFilter.ALL to "${strings.filterAll} (${attempt.totalQuestions})",
+                                    ResultFilter.WRONG to "${strings.filterWrong} (${attempt.wrongCount})",
+                                    ResultFilter.CORRECT to "${strings.filterCorrect} (${attempt.correctCount})",
+                                    ResultFilter.UNANSWERED to "${strings.filterUnanswered} (${attempt.unansweredCount})"
+                                )
+                                items(tabs.size) { i ->
+                                    val (tab, label) = tabs[i]
+                                    FilterChip(
+                                        selected = filter == tab,
+                                        onClick = { onSelectFilter(tab) },
+                                        label = { Text(label) },
+                                        modifier = Modifier.testTag("result_filter_${tab.name.lowercase()}"),
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = palette.accent,
+                                            selectedLabelColor = Color(0xFF0A1220)
+                                        )
+                                    )
+                                }
                             }
                         }
-                        OutlinedButton(
-                            onClick = onBack,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .height(48.dp)
-                                .then(if (attempt.wrongCount == 0) Modifier.fillMaxWidth() else Modifier)
-                                .testTag("result_home_button")
-                        ) {
-                            Icon(Icons.Rounded.Home, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(strings.backToHome)
-                        }
-                    }
-                }
 
-                // Filter Chips
-                item {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val tabs = listOf(
-                            ResultFilter.ALL to "${strings.filterAll} (${attempt.totalQuestions})",
-                            ResultFilter.WRONG to "${strings.filterWrong} (${attempt.wrongCount})",
-                            ResultFilter.CORRECT to "${strings.filterCorrect} (${attempt.correctCount})",
-                            ResultFilter.UNANSWERED to "${strings.filterUnanswered} (${attempt.unansweredCount})"
-                        )
-                        items(tabs.size) { i ->
-                            val (tab, label) = tabs[i]
-                            FilterChip(
-                                selected = filter == tab,
-                                onClick = { onSelectFilter(tab) },
-                                label = { Text(label) },
-                                modifier = Modifier.testTag("result_filter_${tab.name.lowercase()}"),
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                                )
+                        // Question Review Cards with Expandable Explanations
+                        itemsIndexed(filtered, key = { idx, r -> "${r.questionId}_$idx" }) { idx, record ->
+                            ReviewQuestionCard(
+                                number = idx + 1,
+                                record = record,
+                                darkMode = darkMode,
+                                strings = strings
                             )
                         }
                     }
                 }
-
-                // Question Review Cards
-                itemsIndexed(filtered, key = { idx, r -> "${r.questionId}_$idx" }) { idx, record ->
-                    ReviewQuestionCard(
-                        number = idx + 1,
-                        record = record,
-                        darkMode = darkMode,
-                        strings = strings
-                    )
-                }
             }
+
+            // Celebratory Confetti Burst Overlay for >= 70% Scores
+            ConfettiBurstOverlay(trigger = attempt.percentage >= 70.0)
         }
     }
 }
@@ -306,11 +352,12 @@ private fun ScoreStatBox(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
-        color = Color.White.copy(alpha = 0.08f)
+        shape = RoundedCornerShape(14.dp),
+        color = Color.White.copy(alpha = 0.08f),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f))
     ) {
         Column(
-            modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp),
+            modifier = Modifier.padding(vertical = 9.dp, horizontal = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
@@ -322,7 +369,7 @@ private fun ScoreStatBox(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.78f),
+                color = Color.White.copy(alpha = 0.80f),
                 maxLines = 1
             )
         }
@@ -336,22 +383,32 @@ private fun ReviewQuestionCard(
     darkMode: Boolean,
     strings: UiStrings
 ) {
+    val palette = LocalTrackPalette.current
     val act = BcsRegistry.findUnitAnywhere(record.actId)
     val correctBg = if (darkMode) CorrectEmeraldBgDark else CorrectEmeraldBgLight
     val wrongBg = if (darkMode) WrongCrimsonBgDark else WrongCrimsonBgLight
     val optionsList = if (strings.isBn) record.optionsBn else record.optionsEn
+    var expanded by remember(record.questionId) { mutableStateOf(number <= 2 || record.isWrong) }
+    val chevronRot by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = tween(220),
+        label = "explainChevron_$number"
+    )
 
-    Card(
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    GlassCard(
+        shape = RoundedCornerShape(20.dp),
+        borderColor = when {
+            record.isCorrect -> CorrectEmerald.copy(alpha = 0.35f)
+            record.isWrong -> WrongCrimson.copy(alpha = 0.38f)
+            else -> null
+        },
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Header with status & exact citation badge
+            // Header with status & citation badge
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -385,6 +442,7 @@ private fun ReviewQuestionCard(
             Text(
                 text = if (strings.isBn) record.questionBn else record.questionEn,
                 style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface
             )
 
@@ -395,7 +453,7 @@ private fun ReviewQuestionCard(
                 val bg = when {
                     isCorrectOpt -> correctBg
                     isUserWrongOpt -> wrongBg
-                    else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                    else -> if (palette.isDark) Color.White.copy(alpha = 0.04f) else Color(0xFFF1F5F9)
                 }
                 val border = when {
                     isCorrectOpt -> BorderStroke(1.5.dp, CorrectEmerald)
@@ -403,7 +461,7 @@ private fun ReviewQuestionCard(
                     else -> null
                 }
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = bg,
                     border = border,
                     modifier = Modifier.fillMaxWidth()
@@ -446,26 +504,63 @@ private fun ReviewQuestionCard(
                 )
             }
 
-            // Dedicated "Why it's Right / Legal Explanation" Card
+            // Expandable "Why Right / Why Wrong" Explanation Card
             Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
-                modifier = Modifier.fillMaxWidth()
+                shape = RoundedCornerShape(14.dp),
+                color = palette.accentSoft,
+                border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.35f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
             ) {
-                Column(modifier = Modifier.padding(12.dp)) {
-                    Text(
-                        text = strings.whyRightTitle,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = if (strings.isBn) record.explanationBn else record.explanationEn,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .clickable { expanded = !expanded }
+                            .padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Lightbulb,
+                                contentDescription = null,
+                                tint = palette.accent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = strings.whyRightTitle,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = palette.accent
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Rounded.ExpandMore,
+                            contentDescription = if (expanded) "Collapse explanation" else "Expand explanation",
+                            tint = palette.accent,
+                            modifier = Modifier
+                                .size(20.dp)
+                                .graphicsLayer { rotationZ = chevronRot }
+                        )
+                    }
+                    AnimatedVisibility(
+                        visible = expanded,
+                        enter = expandVertically(tween(240)) + fadeIn(tween(200)),
+                        exit = shrinkVertically(tween(200)) + fadeOut(tween(150))
+                    ) {
+                        Text(
+                            text = if (strings.isBn) record.explanationBn else record.explanationEn,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
+                        )
+                    }
                 }
             }
         }

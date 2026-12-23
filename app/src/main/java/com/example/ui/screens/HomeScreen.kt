@@ -1,20 +1,32 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,6 +34,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
@@ -46,14 +60,14 @@ import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Terrain
+import androidx.compose.material.icons.rounded.TrackChanges
 import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -65,19 +79,29 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.BcsRegistry
 import com.example.data.UiStrings
@@ -85,13 +109,18 @@ import com.example.model.BankCategory
 import com.example.model.DifficultyLevel
 import com.example.model.ExamTrack
 import com.example.model.LawAct
+import com.example.ui.components.AiShimmerLoadingCard
+import com.example.ui.components.AnimatedCounterText
+import com.example.ui.components.CircularProgressRing
 import com.example.ui.components.DeveloperFooter
-import com.example.ui.theme.BrassGold
+import com.example.ui.components.GlassCard
+import com.example.ui.components.ShimmerBox
+import com.example.ui.components.springBounce
 import com.example.ui.theme.CorrectEmerald
-import com.example.ui.theme.LegalNavy
-import com.example.ui.theme.LegalNavyDark
+import com.example.ui.theme.LocalTrackPalette
 import com.example.ui.theme.WarningAmber
 import com.example.viewmodel.PrepUiState
+import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -141,10 +170,11 @@ fun HomeScreen(
     onClearAiError: () -> Unit,
     onSelectAct: (String) -> Unit
 ) {
+    val palette = LocalTrackPalette.current
     val isBcs = state.activeTrack == ExamTrack.BCS_PRELIM
     val isBank = state.activeTrack == ExamTrack.BANK_JOB
     val activeUnits = BcsRegistry.unitsForTrack(state.activeTrack)
-    val syncDateFmt = SimpleDateFormat("dd MMM, hh:mm a", Locale.US)
+    val syncDateFmt = remember { SimpleDateFormat("dd MMM, hh:mm a", Locale.US) }
 
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -154,63 +184,30 @@ fun HomeScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 680.dp),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 108.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Three-Track Segmented Switcher (Bar Council | BCS Prelim | Bank Job)
+            // 1. Sliding 3-Track Segmented Switcher (Spring Active Pill + Glow)
             item {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        TrackSwitchPill(
-                            title = if (strings.isBn) "বার কাউন্সিল" else "Bar Council",
-                            subtitle = "${state.barTotalUnseen}/${state.allQuestions.size} • -0.25",
-                            icon = Icons.Rounded.Gavel,
-                            selected = state.activeTrack == ExamTrack.BAR_COUNCIL,
-                            onClick = { onSelectTrack(ExamTrack.BAR_COUNCIL) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("track_bar_council_pill")
-                        )
-                        TrackSwitchPill(
-                            title = if (strings.isBn) "বিসিএস" else "BCS Prelim",
-                            subtitle = "${state.bcsTotalUnseen}/${state.bcsQuestions.size} • -0.50",
-                            icon = Icons.Rounded.School,
-                            selected = isBcs,
-                            onClick = { onSelectTrack(ExamTrack.BCS_PRELIM) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("track_bcs_prelim_pill")
-                        )
-                        TrackSwitchPill(
-                            title = strings.trackBankJob,
-                            subtitle = "${state.bankTotalUnseen}/${state.bankQuestions.size} • -0.25",
-                            icon = Icons.Rounded.AccountBalance,
-                            selected = isBank,
-                            onClick = { onSelectTrack(ExamTrack.BANK_JOB) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("track_bank_job_pill")
-                        )
-                    }
-                }
+                SlidingTrackSwitcher(
+                    activeTrack = state.activeTrack,
+                    barSubtitle = "${state.barTotalUnseen}/${state.allQuestions.size} • -0.25",
+                    bcsSubtitle = "${state.bcsTotalUnseen}/${state.bcsQuestions.size} • -0.50",
+                    bankSubtitle = "${state.bankTotalUnseen}/${state.bankQuestions.size} • -0.25",
+                    strings = strings,
+                    onSelectTrack = onSelectTrack
+                )
             }
 
-            // Editorial Hero Banner
+            // 2. Flagship Hero Mastery Card with Glass Sheen & Shimmering CTA
             item {
-                Card(
-                    shape = RoundedCornerShape(20.dp),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
-                    colors = CardDefaults.cardColors(containerColor = LegalNavy),
+                val ctaInteraction = remember { MutableInteractionSource() }
+                val ctaPressed by ctaInteraction.collectIsPressedAsState()
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = palette.heroStart,
+                    border = BorderStroke(1.dp, palette.accent.copy(alpha = if (palette.isDark) 0.35f else 0.45f)),
+                    shadowElevation = if (palette.isDark) 8.dp else 10.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Box(modifier = Modifier.fillMaxWidth()) {
@@ -218,49 +215,67 @@ fun HomeScreen(
                             painter = painterResource(id = R.drawable.img_legal_hero),
                             contentDescription = stringResource(id = R.string.content_desc_hero_banner),
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(216.dp)
+                            alpha = 0.28f,
+                            modifier = Modifier.matchParentSize()
                         )
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .height(216.dp)
+                                .matchParentSize()
                                 .background(
-                                    Brush.horizontalGradient(
+                                    Brush.linearGradient(
                                         colors = listOf(
-                                            LegalNavyDark.copy(alpha = 0.94f),
-                                            LegalNavy.copy(alpha = 0.72f),
-                                            LegalNavy.copy(alpha = 0.25f)
+                                            palette.heroStart.copy(alpha = 0.94f),
+                                            palette.heroMid.copy(alpha = 0.86f),
+                                            palette.heroEnd.copy(alpha = 0.78f)
                                         )
                                     )
                                 )
                         )
+                        // Subtle top-right glow halo
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .background(
+                                    Brush.radialGradient(
+                                        colors = listOf(
+                                            palette.accent.copy(alpha = 0.22f),
+                                            Color.Transparent
+                                        ),
+                                        radius = 520f
+                                    )
+                                )
+                        )
+
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(18.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                .padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 Surface(
-                                    color = BrassGold.copy(alpha = 0.22f),
+                                    color = palette.accent.copy(alpha = 0.20f),
                                     shape = RoundedCornerShape(20.dp),
-                                    border = BorderStroke(1.dp, BrassGold.copy(alpha = 0.7f))
+                                    border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.65f))
                                 ) {
                                     Text(
                                         text = strings.noRepeatBadge,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = BrassGold,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = palette.accent,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                     )
                                 }
                                 Surface(
                                     color = Color.White.copy(alpha = 0.14f),
-                                    shape = RoundedCornerShape(20.dp)
+                                    shape = RoundedCornerShape(20.dp),
+                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f))
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Icon(
@@ -269,7 +284,7 @@ fun HomeScreen(
                                             tint = Color.White,
                                             modifier = Modifier.size(11.dp)
                                         )
-                                        Spacer(modifier = Modifier.width(3.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
                                         Text(
                                             text = strings.strictLockBadge,
                                             style = MaterialTheme.typography.labelSmall,
@@ -294,6 +309,7 @@ fun HomeScreen(
                                     }
                                 },
                                 style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.Bold,
                                 color = Color.White
                             )
                             Text(
@@ -315,204 +331,186 @@ fun HomeScreen(
                                     }
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = Color.White.copy(alpha = 0.85f)
+                                color = Color.White.copy(alpha = 0.86f)
                             )
                             Spacer(modifier = Modifier.height(2.dp))
-                            Button(
-                                onClick = onStartFullMock,
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = BrassGold,
-                                    contentColor = LegalNavyDark
-                                ),
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = palette.accent,
+                                shadowElevation = 6.dp,
                                 modifier = Modifier
-                                    .height(48.dp)
+                                    .height(50.dp)
+                                    .springBounce(ctaPressed, 0.96f)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable(
+                                        interactionSource = ctaInteraction,
+                                        indication = androidx.compose.material3.ripple(color = palette.heroStart),
+                                        onClick = onStartFullMock
+                                    )
                                     .testTag("home_start_mock_button")
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.PlayArrow,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = when (state.activeTrack) {
-                                        ExamTrack.BCS_PRELIM -> if (strings.isBn) "২০০ নম্বরের বিসিএস মক" else "Start 200-Mark BCS Mock"
-                                        ExamTrack.BANK_JOB -> if (strings.isBn) "১০০ নম্বরের ব্যাংক মক" else "Start 100-Mark Bank Mock"
-                                        ExamTrack.BAR_COUNCIL -> strings.startMockExam
-                                    },
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                Box(contentAlignment = Alignment.Center) {
+                                    ShimmerBox(
+                                        baseColor = Color.Transparent,
+                                        highlightColor = Color.White.copy(alpha = 0.28f),
+                                        durationMs = 2200,
+                                        modifier = Modifier.matchParentSize()
+                                    )
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 20.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.PlayArrow,
+                                            contentDescription = null,
+                                            tint = Color(0xFF0A1220),
+                                            modifier = Modifier.size(21.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = when (state.activeTrack) {
+                                                ExamTrack.BCS_PRELIM -> if (strings.isBn) "২০০ নম্বরের বিসিএস মক" else "Start 200-Mark BCS Mock"
+                                                ExamTrack.BANK_JOB -> if (strings.isBn) "১০০ নম্বরের ব্যাংক মক" else "Start 100-Mark Bank Mock"
+                                                ExamTrack.BAR_COUNCIL -> strings.startMockExam
+                                            },
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFF0A1220),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
 
-            // Stats Strip
+            // 3. Animated Count-Up Stat Cards (Bento Row)
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    StatMiniCard(
+                    AnimatedStatBentoCard(
                         label = strings.unseenRemaining,
-                        value = "${state.totalUnseenCount}",
-                        accent = MaterialTheme.colorScheme.primary,
+                        value = state.totalUnseenCount,
+                        icon = Icons.Rounded.TrackChanges,
+                        accent = palette.accent,
                         modifier = Modifier.weight(1f)
                     )
-                    StatMiniCard(
+                    AnimatedStatBentoCard(
                         label = strings.attemptedQuestions,
-                        value = "${state.totalAttemptedCount}",
+                        value = state.totalAttemptedCount,
+                        icon = Icons.Rounded.CheckCircle,
                         accent = CorrectEmerald,
                         modifier = Modifier.weight(1f)
                     )
-                    StatMiniCard(
+                    AnimatedStatBentoCard(
                         label = strings.avgScore,
-                        value = "${state.averageScorePercent}%",
-                        accent = BrassGold,
+                        value = state.averageScorePercent,
+                        suffix = "%",
+                        icon = Icons.Rounded.TrendingUp,
+                        accent = if (palette.isDark) Color(0xFF93C5FD) else palette.heroStart,
                         modifier = Modifier.weight(1f)
                     )
                 }
             }
 
-            // 3 Crisp Single-Line Quick Actions (No Text Cutoff)
+            // 4. Balanced 3-Icon Vertical Bento Quick Actions (Zero Truncation!)
             item {
                 Text(
                     text = strings.quickActions,
                     style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.padding(top = 2.dp)
+                    modifier = Modifier.padding(top = 2.dp, bottom = 6.dp)
                 )
-                Spacer(modifier = Modifier.height(6.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    OutlinedButton(
+                    QuickActionBentoTile(
+                        label = if (strings.isBn) "কাস্টম" else "Custom",
+                        icon = Icons.Rounded.Tune,
+                        tint = palette.accent,
+                        enabled = true,
                         onClick = onOpenExamsTab,
-                        shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .height(50.dp)
                             .testTag("home_configure_exam_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Tune,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = strings.configureExam,
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    OutlinedButton(
+                    )
+                    QuickActionBentoTile(
+                        label = if (strings.isBn) "PDF ইমপোর্ট" else "Import PDF",
+                        icon = Icons.Rounded.Description,
+                        tint = if (palette.isDark) Color(0xFFA78BFA) else Color(0xFF6D28D9),
+                        enabled = true,
                         onClick = onOpenPdfTab,
-                        shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .height(50.dp)
                             .testTag("home_import_pdf_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Description,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = strings.importPdfTitle,
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = onSyncCloud,
+                    )
+                    QuickActionBentoTile(
+                        label = if (strings.isBn) "অটো-সিঙ্ক" else "Auto-Sync",
+                        icon = Icons.Rounded.CloudSync,
+                        tint = CorrectEmerald,
                         enabled = !state.cloudSync.isSyncing,
-                        shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, BrassGold.copy(alpha = 0.7f)),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                        onClick = onSyncCloud,
                         modifier = Modifier
                             .weight(1f)
-                            .height(50.dp)
                             .testTag("home_auto_sync_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.CloudSync,
-                            contentDescription = null,
-                            tint = BrassGold,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = strings.autoSyncShort,
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    )
                 }
             }
 
-            // Auto-Sync Cloud Question Bank Card (GitHub 10th–50th BCS)
+            // 5. Auto-Sync Cloud Question Bank Card (GitHub 10th–50th BCS)
             if (!isBank) {
                 item {
                     val sync = state.cloudSync
-                Card(
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(
-                        1.dp,
-                        if (sync.isSyncing) BrassGold else MaterialTheme.colorScheme.outlineVariant
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    GlassCard(
+                        borderColor = if (sync.isSyncing) palette.accent else null,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Row(
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                if (sync.isSyncing) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(20.dp),
-                                        strokeWidth = 2.dp,
-                                        color = BrassGold
-                                    )
-                                } else {
-                                    Icon(
-                                        imageVector = if (sync.totalSynced > 0) Icons.Rounded.CloudDone else Icons.Rounded.CloudSync,
-                                        contentDescription = null,
-                                        tint = if (sync.totalSynced > 0) CorrectEmerald else BrassGold,
-                                        modifier = Modifier.size(22.dp)
-                                    )
+                                Surface(
+                                    shape = CircleShape,
+                                    color = (if (sync.totalSynced > 0 && !sync.isSyncing) CorrectEmerald else palette.accent)
+                                        .copy(alpha = 0.14f),
+                                    modifier = Modifier.size(40.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        if (sync.isSyncing) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(20.dp),
+                                                strokeWidth = 2.dp,
+                                                color = palette.accent
+                                            )
+                                        } else {
+                                            Icon(
+                                                imageVector = if (sync.totalSynced > 0) Icons.Rounded.CloudDone else Icons.Rounded.CloudSync,
+                                                contentDescription = null,
+                                                tint = if (sync.totalSynced > 0) CorrectEmerald else palette.accent,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+                                    }
                                 }
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Column {
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = if (strings.isBn) "১০ম–৫০তম বিসিএস অটো-সিঙ্ক"
                                         else "10th–50th BCS Auto-Sync",
                                         style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold
+                                        fontWeight = FontWeight.Bold
                                     )
                                     Text(
                                         text = when {
@@ -533,78 +531,77 @@ fun HomeScreen(
                                     )
                                 }
                             }
-                        }
 
-                        if (sync.isSyncing && sync.filesTotal > 0) {
-                            LinearProgressIndicator(
-                                progress = { sync.filesDone.toFloat() / sync.filesTotal.coerceAtLeast(1) },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(5.dp)
-                                    .clip(RoundedCornerShape(4.dp)),
-                                color = BrassGold,
-                                trackColor = MaterialTheme.colorScheme.surfaceVariant
-                            )
-                        }
-
-                        sync.errorMessage?.let { err ->
-                            Row(verticalAlignment = Alignment.Top) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Warning,
-                                    contentDescription = null,
-                                    tint = WarningAmber,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = err,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = WarningAmber
+                            if (sync.isSyncing && sync.filesTotal > 0) {
+                                LinearProgressIndicator(
+                                    progress = { sync.filesDone.toFloat() / sync.filesTotal.coerceAtLeast(1) },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(6.dp)
+                                        .clip(RoundedCornerShape(4.dp)),
+                                    color = palette.accent,
+                                    trackColor = MaterialTheme.colorScheme.surfaceVariant
                                 )
                             }
-                        }
 
-                        OutlinedButton(
-                            onClick = onSyncCloud,
-                            enabled = !sync.isSyncing,
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, BrassGold),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("sync_update_bank_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.CloudSync,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = if (sync.isSyncing) {
-                                    if (strings.isBn) "সিঙ্ক চলছে..." else "Syncing..."
-                                } else strings.syncUpdateLabel,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            sync.errorMessage?.let { err ->
+                                Row(verticalAlignment = Alignment.Top) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Warning,
+                                        contentDescription = null,
+                                        tint = WarningAmber,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = err,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = WarningAmber
+                                    )
+                                }
+                            }
+
+                            OutlinedButton(
+                                onClick = onSyncCloud,
+                                enabled = !sync.isSyncing,
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.7f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("sync_update_bank_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CloudSync,
+                                    contentDescription = null,
+                                    tint = palette.accent,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = if (sync.isSyncing) {
+                                        if (strings.isBn) "সিঙ্ক চলছে..." else "Syncing..."
+                                    } else strings.syncUpdateLabel,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = palette.accent,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }
             }
-            }
 
-            // AI Auto-Find & Add Card (Bar Council, BCS & Bank Job)
+            // 6. AI Auto-Find & Add Card with Sleek Shimmer Loading State
             item {
-                Card(
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, BrassGold.copy(alpha = 0.55f)),
+                GlassCard(
+                    borderColor = palette.accent.copy(alpha = 0.48f),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -615,18 +612,26 @@ fun HomeScreen(
                                 modifier = Modifier.weight(1f),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.AutoAwesome,
-                                    contentDescription = null,
-                                    tint = BrassGold,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
+                                Surface(
+                                    shape = CircleShape,
+                                    color = palette.accentSoft,
+                                    modifier = Modifier.size(34.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.AutoAwesome,
+                                            contentDescription = null,
+                                            tint = palette.accent,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.width(10.dp))
                                 Text(
                                     text = if (strings.isBn) "AI অটো-ফাইন্ড ও যুক্ত করুন"
                                     else "Auto-Add Fresh Questions (AI)",
                                     style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.Bold
                                 )
                             }
                             if (!state.hasGeminiKey) {
@@ -634,9 +639,17 @@ fun HomeScreen(
                                     onClick = onOpenSettingsForKey,
                                     modifier = Modifier.testTag("home_ai_set_key_btn")
                                 ) {
-                                    Icon(Icons.Rounded.Key, contentDescription = null, modifier = Modifier.size(14.dp))
+                                    Icon(
+                                        Icons.Rounded.Key,
+                                        contentDescription = null,
+                                        tint = palette.accent,
+                                        modifier = Modifier.size(14.dp)
+                                    )
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text(if (strings.isBn) "Key দিন" else "Set Key")
+                                    Text(
+                                        if (strings.isBn) "Key দিন" else "Set Key",
+                                        color = palette.accent
+                                    )
                                 }
                             }
                         }
@@ -652,8 +665,8 @@ fun HomeScreen(
                                     label = { Text("$n") },
                                     modifier = Modifier.testTag("auto_add_count_$n"),
                                     colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                        selectedContainerColor = palette.accent,
+                                        selectedLabelColor = Color(0xFF0A1220)
                                     )
                                 )
                             }
@@ -666,7 +679,11 @@ fun HomeScreen(
                                         selected = state.autoAddBankCategory == "ALL",
                                         onClick = { onSetAutoAddBankCategory("ALL") },
                                         label = { Text(if (strings.isBn) "সব ব্যাংক" else "All Banks") },
-                                        modifier = Modifier.testTag("home_bank_cat_all")
+                                        modifier = Modifier.testTag("home_bank_cat_all"),
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = palette.accentSoft,
+                                            selectedLabelColor = palette.accent
+                                        )
                                     )
                                 }
                                 items(BankCategory.entries, key = { it.id }) { cat ->
@@ -674,7 +691,11 @@ fun HomeScreen(
                                         selected = state.autoAddBankCategory == cat.id,
                                         onClick = { onSetAutoAddBankCategory(cat.id) },
                                         label = { Text(if (strings.isBn) cat.shortBn else cat.shortEn, maxLines = 1) },
-                                        modifier = Modifier.testTag("home_bank_cat_${cat.id.lowercase()}")
+                                        modifier = Modifier.testTag("home_bank_cat_${cat.id.lowercase()}"),
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = palette.accentSoft,
+                                            selectedLabelColor = palette.accent
+                                        )
                                     )
                                 }
                             }
@@ -685,14 +706,22 @@ fun HomeScreen(
                                 FilterChip(
                                     selected = state.autoAddTargetId == "ALL",
                                     onClick = { onSetAutoAddTarget("ALL") },
-                                    label = { Text(if (strings.isBn) "সব" else "All") }
+                                    label = { Text(if (strings.isBn) "সব" else "All") },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = palette.accentSoft,
+                                        selectedLabelColor = palette.accent
+                                    )
                                 )
                             }
                             items(activeUnits, key = { "auto_${it.id}" }) { unit ->
                                 FilterChip(
                                     selected = state.autoAddTargetId == unit.id,
                                     onClick = { onSetAutoAddTarget(unit.id) },
-                                    label = { Text(unit.shortCode, maxLines = 1) }
+                                    label = { Text(unit.shortCode, maxLines = 1) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = palette.accentSoft,
+                                        selectedLabelColor = palette.accent
+                                    )
                                 )
                             }
                         }
@@ -711,28 +740,18 @@ fun HomeScreen(
                                     FilterChip(
                                         selected = state.autoAddDifficulty == diff,
                                         onClick = { onSetAutoAddDifficulty(diff) },
-                                        label = { Text(label) }
+                                        label = { Text(label) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = palette.accentSoft,
+                                            selectedLabelColor = palette.accent
+                                        )
                                     )
                                 }
                             }
                         }
 
                         if (state.autoAddGenerating) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
-                                    strokeWidth = 2.dp,
-                                    color = BrassGold
-                                )
-                                Text(
-                                    text = state.autoAddStatusText,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
+                            AiShimmerLoadingCard(statusText = state.autoAddStatusText)
                         }
 
                         state.autoAddError?.let { err ->
@@ -756,10 +775,10 @@ fun HomeScreen(
                         Button(
                             onClick = onAutoAddQuestions,
                             enabled = !state.autoAddGenerating,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = BrassGold,
-                                contentColor = LegalNavyDark
+                                containerColor = palette.accent,
+                                contentColor = Color(0xFF0A1220)
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -789,12 +808,12 @@ fun HomeScreen(
                 }
             }
 
-            // Active Track Section Header
+            // 7. Active Track Section Header
             item {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 6.dp),
+                        .padding(top = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -805,20 +824,29 @@ fun HomeScreen(
                             ExamTrack.BAR_COUNCIL -> strings.coreLawsTitle
                         },
                         style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onBackground
                     )
-                    Text(
-                        text = "${state.activeQuestions.size} ${if (strings.isBn) "প্রশ্ন" else "MCQs"}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = palette.accentSoft
+                    ) {
+                        Text(
+                            text = "${state.activeQuestions.size} ${if (strings.isBn) "প্রশ্ন" else "MCQs"}",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.accent,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
                 }
             }
 
-            // Act / Subject Cards
-            items(activeUnits, key = { it.id }) { unit ->
+            // 8. Act / Subject Glass Cards with Circular Progress Rings & Staggered Entrance
+            itemsIndexed(activeUnits, key = { _, it -> "${state.activeTrack.name}_${it.id}" }) { index, unit ->
                 ActOverviewCard(
                     act = unit,
+                    index = index,
                     unseen = state.unseenCountForUnit(unit.id, state.activeTrack),
                     total = state.totalCountForUnit(unit.id, state.activeTrack),
                     strings = strings,
@@ -834,80 +862,186 @@ fun HomeScreen(
 }
 
 @Composable
-private fun TrackSwitchPill(
-    title: String,
-    subtitle: String,
-    icon: ImageVector,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
+private fun SlidingTrackSwitcher(
+    activeTrack: ExamTrack,
+    barSubtitle: String,
+    bcsSubtitle: String,
+    bankSubtitle: String,
+    strings: UiStrings,
+    onSelectTrack: (ExamTrack) -> Unit
 ) {
+    val palette = LocalTrackPalette.current
+    val tracks = listOf(
+        Triple(
+            ExamTrack.BAR_COUNCIL,
+            if (strings.isBn) "বার কাউন্সিল" else "Bar Council",
+            barSubtitle to Icons.Rounded.Gavel
+        ),
+        Triple(
+            ExamTrack.BCS_PRELIM,
+            if (strings.isBn) "বিসিএস" else "BCS Prelim",
+            bcsSubtitle to Icons.Rounded.School
+        ),
+        Triple(
+            ExamTrack.BANK_JOB,
+            strings.trackBankJob,
+            bankSubtitle to Icons.Rounded.AccountBalance
+        )
+    )
+    val selectedIndex = tracks.indexOfFirst { it.first == activeTrack }.coerceAtLeast(0)
+
     Surface(
-        modifier = modifier
-            .height(64.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(12.dp),
-        color = if (selected) LegalNavy else Color.Transparent,
-        border = if (selected) BorderStroke(1.dp, BrassGold.copy(alpha = 0.7f)) else null
+        shape = RoundedCornerShape(18.dp),
+        color = palette.glassSurface,
+        border = BorderStroke(1.dp, if (palette.isDark) Color(0x1EFFFFFF) else Color(0xFFE2E8F0)),
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(70.dp)
+                .padding(4.dp)
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = if (selected) BrassGold else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(16.dp)
+            val pillWidth = maxWidth / tracks.size
+            val pillOffset by animateDpAsState(
+                targetValue = pillWidth * selectedIndex,
+                animationSpec = spring(
+                    dampingRatio = 0.74f,
+                    stiffness = Spring.StiffnessMediumLow
+                ),
+                label = "trackSwitcherOffset"
             )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (selected) BrassGold else MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+
+            // Sliding glowing active indicator
+            Box(
+                modifier = Modifier
+                    .offset(x = pillOffset)
+                    .width(pillWidth)
+                    .fillMaxHeight()
+                    .shadow(
+                        elevation = 6.dp,
+                        shape = RoundedCornerShape(14.dp),
+                        ambientColor = palette.accent.copy(alpha = 0.45f),
+                        spotColor = palette.accent.copy(alpha = 0.35f)
+                    )
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(palette.heroStart, palette.heroEnd)
+                        )
+                    )
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color.Transparent,
+                    border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.75f)),
+                    modifier = Modifier.fillMaxSize()
+                ) {}
+            }
+
+            Row(modifier = Modifier.fillMaxSize()) {
+                tracks.forEach { (track, title, meta) ->
+                    val (subtitle, icon) = meta
+                    val selected = track == activeTrack
+                    val titleColor by animateColorAsState(
+                        targetValue = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+                        animationSpec = tween(220),
+                        label = "trackTitle_${track.name}"
+                    )
+                    val iconColor by animateColorAsState(
+                        targetValue = if (selected) palette.accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                        animationSpec = tween(220),
+                        label = "trackIcon_${track.name}"
+                    )
+                    val tag = when (track) {
+                        ExamTrack.BAR_COUNCIL -> "track_bar_council_pill"
+                        ExamTrack.BCS_PRELIM -> "track_bcs_prelim_pill"
+                        ExamTrack.BANK_JOB -> "track_bank_job_pill"
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = { onSelectTrack(track) }
+                            )
+                            .padding(horizontal = 4.dp)
+                            .testTag(tag),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = iconColor,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = titleColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            color = if (selected) palette.accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun StatMiniCard(
+private fun AnimatedStatBentoCard(
     label: String,
-    value: String,
+    value: Int,
+    icon: ImageVector,
     accent: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    suffix: String = ""
 ) {
-    Card(
-        modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    GlassCard(
+        shape = RoundedCornerShape(18.dp),
+        modifier = modifier
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 12.dp),
-            horizontalAlignment = Alignment.Start
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text(
-                text = value,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                color = accent
+            Surface(
+                shape = CircleShape,
+                color = accent.copy(alpha = 0.14f),
+                modifier = Modifier.size(30.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+            AnimatedCounterText(
+                targetValue = value,
+                suffix = suffix,
+                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onSurface
             )
-            Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
@@ -920,26 +1054,98 @@ private fun StatMiniCard(
 }
 
 @Composable
+private fun QuickActionBentoTile(
+    label: String,
+    icon: ImageVector,
+    tint: Color,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    GlassCard(
+        shape = RoundedCornerShape(18.dp),
+        onClick = if (enabled) onClick else null,
+        modifier = modifier
+            .height(92.dp)
+            .alpha(if (enabled) 1f else 0.55f)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 6.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = tint.copy(alpha = 0.16f),
+                border = BorderStroke(1.dp, tint.copy(alpha = 0.30f)),
+                modifier = Modifier.size(40.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = label,
+                        tint = tint,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(7.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Clip
+            )
+        }
+    }
+}
+
+@Composable
 private fun ActOverviewCard(
     act: LawAct,
+    index: Int,
     unseen: Int,
     total: Int,
     strings: UiStrings,
     onClick: () -> Unit
 ) {
+    val palette = LocalTrackPalette.current
     val attempted = (total - unseen).coerceAtLeast(0)
     val progress = if (total == 0) 0f else attempted.toFloat() / total.toFloat()
     val complete = total > 0 && unseen == 0
 
-    Card(
+    var appeared by remember { mutableStateOf(false) }
+    LaunchedEffect(act.id) {
+        delay((index.coerceAtMost(8) * 35L))
+        appeared = true
+    }
+    val alpha by animateFloatAsState(
+        targetValue = if (appeared) 1f else 0f,
+        animationSpec = tween(320, easing = FastOutSlowInEasing),
+        label = "cardAlpha_${act.id}"
+    )
+    val shiftY by animateFloatAsState(
+        targetValue = if (appeared) 0f else 22f,
+        animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
+        label = "cardShift_${act.id}"
+    )
+
+    GlassCard(
+        shape = RoundedCornerShape(18.dp),
+        borderColor = if (complete) CorrectEmerald.copy(alpha = 0.45f) else null,
+        onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
-            .testTag("home_act_card_${act.id}"),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            .graphicsLayer {
+                this.alpha = alpha
+                this.translationY = shiftY
+            }
+            .testTag("home_act_card_${act.id}")
     ) {
         Row(
             modifier = Modifier
@@ -947,22 +1153,26 @@ private fun ActOverviewCard(
                 .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(46.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(
-                        if (complete) CorrectEmerald.copy(alpha = 0.14f)
-                        else MaterialTheme.colorScheme.primaryContainer
-                    ),
-                contentAlignment = Alignment.Center
+            CircularProgressRing(
+                progress = progress,
+                size = 54.dp,
+                strokeWidth = 4.5.dp,
+                indicatorColor = if (complete) CorrectEmerald else palette.accent
             ) {
-                Icon(
-                    imageVector = if (complete) Icons.Rounded.CheckCircle else unitIcon(act.id),
-                    contentDescription = null,
-                    tint = if (complete) CorrectEmerald else MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(23.dp)
-                )
+                Surface(
+                    shape = CircleShape,
+                    color = if (complete) CorrectEmerald.copy(alpha = 0.14f) else palette.accentSoft,
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = if (complete) Icons.Rounded.CheckCircle else unitIcon(act.id),
+                            contentDescription = null,
+                            tint = if (complete) CorrectEmerald else palette.accent,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
             }
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -971,7 +1181,7 @@ private fun ActOverviewCard(
                         text = act.shortCode,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = BrassGold
+                        color = if (complete) CorrectEmerald else palette.accent
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
@@ -983,34 +1193,34 @@ private fun ActOverviewCard(
                 Text(
                     text = if (strings.isBn) act.nameBn else act.nameEn,
                     style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(modifier = Modifier.height(6.dp))
-                LinearProgressIndicator(
-                    progress = { progress },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(5.dp)
-                        .clip(RoundedCornerShape(4.dp)),
-                    color = if (complete) CorrectEmerald else BrassGold,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant
-                )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = if (complete) strings.allCaughtUp else strings.unseenFormat(unseen, total),
+                    text = if (complete) strings.allCaughtUp
+                    else "${strings.unseenFormat(unseen, total)} • ${(progress * 100).toInt()}%",
                     style = MaterialTheme.typography.labelSmall,
                     color = if (complete) CorrectEmerald else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             Spacer(modifier = Modifier.width(6.dp))
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                contentDescription = strings.startActExam,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp)
-            )
+            Surface(
+                shape = CircleShape,
+                color = if (palette.isDark) Color.White.copy(alpha = 0.06f) else Color(0xFFF1F5F9),
+                modifier = Modifier.size(32.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                        contentDescription = strings.startActExam,
+                        tint = if (complete) CorrectEmerald else palette.accent,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
         }
     }
 }
