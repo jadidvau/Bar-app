@@ -125,6 +125,15 @@ class AppStorage(private val context: Context) {
     fun savePerformanceMode(mode: PerformanceMode) =
         prefs.edit().putString("performance_mode", mode.id).apply()
 
+    fun loadDismissedReleaseTag(): String = prefs.getString("dismissed_release_tag", "") ?: ""
+    fun loadDismissedReleasePublishedAt(): String = prefs.getString("dismissed_release_published_at", "") ?: ""
+    fun saveDismissedRelease(tag: String, publishedAt: String) {
+        prefs.edit()
+            .putString("dismissed_release_tag", tag.trim())
+            .putString("dismissed_release_published_at", publishedAt.trim())
+            .apply()
+    }
+
     fun loadLastPdfText(): String = runCatching {
         if (lastPdfTextFile.exists()) lastPdfTextFile.readText(Charsets.UTF_8) else ""
     }.getOrDefault("")

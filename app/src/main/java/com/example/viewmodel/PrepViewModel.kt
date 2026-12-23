@@ -8,6 +8,8 @@ import com.example.data.ActsRegistry
 import com.example.data.AiGenResult
 import com.example.data.ApiKeyTestResult
 import com.example.data.AppStorage
+import com.example.data.AppUpdateInfo
+import com.example.data.AppVersion
 import com.example.data.BcsRegistry
 import com.example.data.CloudSyncResult
 import com.example.data.CloudSyncService
@@ -17,6 +19,8 @@ import com.example.data.PdfExtractResult
 import com.example.data.PdfExtractor
 import com.example.data.QuestionBank
 import com.example.data.QuestionDeduplicator
+import com.example.data.UpdateCheckResult
+import com.example.data.UpdateChecker
 import com.example.data.bank.BankQuestionBank
 import com.example.data.bank.BankRegistry
 import com.example.data.jobs.MoreJobsRegistry
@@ -136,7 +140,10 @@ data class PrepUiState(
     val bareActPasteText: String = "",
     val bareActAiCount: Int = 10,
     val bareActAiDifficulty: DifficultyLevel = DifficultyLevel.MIXED,
-    val statusMessage: String? = null
+    val statusMessage: String? = null,
+    val availableUpdate: AppUpdateInfo? = null,
+    val checkingForUpdate: Boolean = false,
+    val updateStatusMessage: String? = null
 ) {
     val customQuestionCount: Int get() = allQuestions.count { it.isCustom }
     val bcsSyncedQuestionCount: Int get() = bcsQuestions.count { it.isCustom }
@@ -331,6 +338,9 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
             if (snapshot.bcsSaved.isEmpty()) {
                 syncBcsCloudBank(silentIfOffline = true)
             }
+
+            // Silent background check for newer GitHub Releases
+            checkForAppUpdates(manual = false)
         }
     }
 
@@ -370,6 +380,84 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearStatusMessage() {
         _uiState.update { it.copy(statusMessage = null) }
+    }
+
+    fun checkForAppUpdates(manual: Boolean = true) {
+        if (_uiState.value.checkingForUpdate) return
+        viewModelScope.launch {
+            if (manual) {
+                _uiState.update {
+                    it.copy(
+                        checkingForUpdate = true,
+                        updateStatusMessage = if (it.language.isBangla) {
+                            "আপডেট খোঁজা হচ্ছে..."
+                        } else {
+                            "Checking for updates..."
+                        }
+                    )
+                }
+            }
+            val dismissedTag = storage.loadDismissedReleaseTag()
+            val dismissedPublishedAt = storage.loadDismissedReleasePublishedAt()
+            val res = UpdateChecker.checkForUpdates(
+                dismissedTag = dismissedTag,
+                dismissedPublishedAt = dismissedPublishedAt,
+                manualCheck = manual
+            )
+            when (res) {
+                is UpdateCheckResult.UpdateAvailable -> {
+                    _uiState.update {
+                        it.copy(
+                            checkingForUpdate = false,
+                            availableUpdate = res.info,
+                            updateStatusMessage = if (manual) {
+                                if (it.language.isBangla) "নতুন আপডেট পাওয়া গেছে!"
+                                else "New update available!"
+                            } else it.updateStatusMessage
+                        )
+                    }
+                }
+                is UpdateCheckResult.UpToDate -> {
+                    if (!manual && dismissedPublishedAt.isBlank() && res.latestInfo != null) {
+                        storage.saveDismissedRelease(res.latestInfo.tagName, res.latestInfo.publishedAt)
+                    }
+                    _uiState.update {
+                        it.copy(
+                            checkingForUpdate = false,
+                            updateStatusMessage = if (manual) {
+                                if (it.language.isBangla) {
+                                    "আপনি সর্বশেষ সংস্করণে (v${AppVersion.APP_VERSION}) আছেন।"
+                                } else {
+                                    "You're on the latest version (v${AppVersion.APP_VERSION})."
+                                }
+                            } else it.updateStatusMessage
+                        )
+                    }
+                }
+                is UpdateCheckResult.OfflineOrError -> {
+                    _uiState.update {
+                        it.copy(
+                            checkingForUpdate = false,
+                            updateStatusMessage = if (manual) res.message else it.updateStatusMessage
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun dismissUpdateDialog() {
+        val info = _uiState.value.availableUpdate ?: return
+        storage.saveDismissedRelease(info.tagName, info.publishedAt)
+        _uiState.update { it.copy(availableUpdate = null) }
+    }
+
+    fun markUpdateAccepted() {
+        val info = _uiState.value.availableUpdate
+        if (info != null) {
+            storage.saveDismissedRelease(info.tagName, info.publishedAt)
+        }
+        _uiState.update { it.copy(availableUpdate = null) }
     }
 
     fun clearAiError() {

@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.NetworkCheck
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -79,6 +80,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.ActsRegistry
+import com.example.data.AppVersion
 import com.example.data.BcsRegistry
 import com.example.data.GeminiMcqGenerator
 import com.example.data.UiStrings
@@ -112,7 +114,8 @@ fun AboutSettingsScreen(
     onImportJson: (Uri) -> Unit,
     onExportJson: (Uri) -> Unit,
     onResetAct: (String) -> Unit,
-    onResetAll: () -> Unit
+    onResetAll: () -> Unit,
+    onCheckForUpdates: () -> Unit = {}
 ) {
     var pendingResetActId by remember { mutableStateOf<String?>(null) }
     var confirmResetAll by remember { mutableStateOf(false) }
@@ -193,10 +196,49 @@ fun AboutSettingsScreen(
                             color = Color.White.copy(alpha = 0.12f)
                         ) {
                             Text(
-                                text = "v1.0 • com.jadidmollik.barcouncilprep",
+                                text = "v${AppVersion.APP_VERSION} • com.jadidmollik.barcouncilprep",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color.White.copy(alpha = 0.85f),
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                        OutlinedButton(
+                            onClick = onCheckForUpdates,
+                            enabled = !state.checkingForUpdate,
+                            border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.65f)),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("check_for_updates_button")
+                        ) {
+                            if (state.checkingForUpdate) {
+                                CircularProgressIndicator(
+                                    strokeWidth = 2.dp,
+                                    color = palette.accent,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            } else {
+                                Icon(
+                                    Icons.Rounded.SystemUpdate,
+                                    contentDescription = null,
+                                    tint = palette.accent,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (strings.isBn) "আপডেট চেক করুন" else "Check for Updates",
+                                color = palette.accent,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        state.updateStatusMessage?.let { msg ->
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = msg,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White.copy(alpha = 0.88f)
                             )
                         }
                     }
