@@ -803,8 +803,8 @@ $userChoiceNote
 $langRule
 
 Return ONLY a JSON object with:
-- source: concise real source tag (e.g., "CPC 1908, Section 11", "Penal Code 1860, s.300", "45th BCS Preliminary", "Bangladesh Bank AD")
-- explanation: clear 2-4 sentence explanation stating why the right option is correct (and if wrong was picked, why that chosen option is wrong).
+- source: concise real factual source citation (e.g., "CPC 1908, Section 11", "Penal Code 1860, s.300", "45th BCS Preliminary • ICT", "Bangladesh Bank AD"). NEVER return filenames like canonical_merged_file or .json.
+- explanation: clear 3-5 sentence real conceptual explanation stating WHY the right option is correct (and if a wrong option was chosen, why it is incorrect). Do NOT write generic filler like "Collected from past year archive".
 """.trimIndent()
 
         var conn: HttpURLConnection? = null

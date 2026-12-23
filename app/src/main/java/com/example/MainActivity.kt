@@ -202,6 +202,8 @@ fun BarCouncilApp(viewModel: PrepViewModel) {
                                 strings = strings,
                                 explainingIds = state.explainingQuestionIds,
                                 explainAllInProgress = state.explainAllInProgress,
+                                explainProgressDone = state.explainProgressDone,
+                                explainProgressTotal = state.explainProgressTotal,
                                 onGenerateExplanation = viewModel::generateExplanationForRecord,
                                 onExplainAllMissing = { viewModel.explainAllMissingInAttempt(result) },
                                 onSelectFilter = viewModel::setResultFilter,

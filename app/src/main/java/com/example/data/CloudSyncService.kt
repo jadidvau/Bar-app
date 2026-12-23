@@ -2,6 +2,8 @@ package com.example.data
 
 import com.example.model.ExamTrack
 import com.example.model.McqQuestion
+import com.example.model.isBoilerplateExplanation
+import com.example.model.sanitizeSourceLabel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -254,14 +256,30 @@ object CloudSyncService {
 
                 val correctIndex = extractCorrectIndex(o, optsEn, optsBn)
                 val explanation = firstNonBlank(
-                    o, "explanation", "explanationEn", "explanation_en", "explanationBn", "explanation_bn", "exp", "solution", "note", "description"
-                )
-                val expEn = firstNonBlank(o, "explanationEn", "explanation_en").ifBlank {
-                    explanation.ifBlank { "Verified from BCS Preliminary past-year archive." }
-                }
-                val expBn = firstNonBlank(o, "explanationBn", "explanation_bn").ifBlank {
-                    explanation.ifBlank { "বিসিএস প্রিলিমিনারি বিগত বছরের প্রশ্নব্যাংক থেকে সংগৃহীত।" }
-                }
+                    o,
+                    "explanation",
+                    "explanation_bn",
+                    "explanationBn",
+                    "explanation_en",
+                    "explanationEn",
+                    "solution",
+                    "details",
+                    "desc",
+                    "description",
+                    "note",
+                    "rationale",
+                    "exp",
+                    "reason",
+                    "answer_explanation"
+                ).takeUnless { isBoilerplateExplanation(it) }.orEmpty()
+                val expEn = firstNonBlank(o, "explanationEn", "explanation_en", "rationale", "solution")
+                    .takeUnless { isBoilerplateExplanation(it) }
+                    .orEmpty()
+                    .ifBlank { explanation }
+                val expBn = firstNonBlank(o, "explanationBn", "explanation_bn", "details", "desc")
+                    .takeUnless { isBoilerplateExplanation(it) }
+                    .orEmpty()
+                    .ifBlank { explanation }
 
                 val rawSubject = firstNonBlank(o, "subject", "category", "topic", "topicEn", "subject_name", "section")
                 val rawBatch = firstNonBlank(o, "bcs_batch", "bcsBatch", "batch", "exam", "exam_name", "year", "bcs")
@@ -269,10 +287,15 @@ object CloudSyncService {
                 val subjectId = BcsRegistry.classifySubject(rawSubject, qText)
                 val subjectMeta = BcsRegistry.findById(subjectId)
                 val topicLabel = rawSubject.ifBlank { subjectMeta?.nameEn ?: "General" }
-                val refLabel = listOf(normalizedBatch, subjectMeta?.shortCode ?: "")
-                    .filter { it.isNotBlank() }
-                    .joinToString(" • ")
-                    .ifBlank { "BCS Archive" }
+                val refLabel = sanitizeSourceLabel(
+                    raw = listOf(normalizedBatch, subjectMeta?.shortCode ?: "")
+                        .filter { it.isNotBlank() }
+                        .joinToString(" • "),
+                    subjectEn = subjectMeta?.shortCode ?: topicLabel,
+                    subjectBn = subjectMeta?.shortCode ?: topicLabel,
+                    preferBn = false,
+                    isBcsTrack = true
+                )
 
                 val stableId = firstNonBlank(o, "id").takeIf { it.isNotBlank() }
                     ?.let { "bcs_gh_$it" }

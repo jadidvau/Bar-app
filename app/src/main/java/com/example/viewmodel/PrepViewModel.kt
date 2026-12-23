@@ -42,6 +42,8 @@ import com.example.model.ParsedMcqDraft
 import com.example.model.PerformanceMode
 import com.example.model.ResultFilter
 import com.example.model.ShortagePrompt
+import com.example.model.isBoilerplateExplanation
+import com.example.model.sanitizeSourceLabel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -121,6 +123,8 @@ data class PrepUiState(
     val detectedRefreshRateHz: Int = 60,
     val explainingQuestionIds: Set<String> = emptySet(),
     val explainAllInProgress: Boolean = false,
+    val explainProgressDone: Int = 0,
+    val explainProgressTotal: Int = 0,
     val aiGenerating: Boolean = false,
     val aiLoadingText: String = "",
     val aiErrorMessage: String? = null,
@@ -1810,12 +1814,15 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun buildSourceLabel(q: McqQuestion): String {
-        val ref = q.reference.trim()
-        if (ref.isNotBlank() && ref.length >= 4 && !ref.equals("general", ignoreCase = true)) return ref
-        if (q.bcsBatch.isNotBlank()) return q.bcsBatch.trim()
-        if (q.examTag.isNotBlank()) return q.examTag.trim()
-        val unitName = BcsRegistry.findUnitAnywhere(q.actId, _uiState.value.customJobTracks)?.nameEn
-        return unitName ?: ref.ifBlank { q.topicEn }
+        val unit = BcsRegistry.findUnitAnywhere(q.actId, _uiState.value.customJobTracks)
+        val raw = q.reference.trim().ifBlank { q.bcsBatch.trim() }.ifBlank { q.examTag.trim() }
+        return sanitizeSourceLabel(
+            raw = raw,
+            subjectEn = unit?.shortCode ?: q.topicEn,
+            subjectBn = unit?.shortCode ?: q.topicBn,
+            preferBn = false,
+            isBcsTrack = q.track == ExamTrack.BCS_PRELIM || q.actId.startsWith("bcs_")
+        )
     }
 
     fun generateExplanationForRecord(record: AttemptQuestionRecord) {
@@ -1869,6 +1876,8 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update {
                 it.copy(
                     explainAllInProgress = true,
+                    explainProgressDone = 0,
+                    explainProgressTotal = missing.size,
                     statusMessage = if (it.language.isBangla) {
                         "${missing.size}টি প্রশ্নের ব্যাখ্যা তৈরি হচ্ছে..."
                     } else {
@@ -1877,15 +1886,21 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
             var generated = 0
-            for (rec in missing) {
+            for ((idx, rec) in missing.withIndex()) {
                 val liveState = _uiState.value
                 val liveAttempt = liveState.activeResult ?: break
                 _uiState.update {
-                    it.copy(explainingQuestionIds = it.explainingQuestionIds + rec.questionId)
+                    it.copy(
+                        explainingQuestionIds = it.explainingQuestionIds + rec.questionId,
+                        explainProgressDone = idx
+                    )
                 }
                 val res = explainSingleRecord(liveState, liveAttempt, rec)
                 _uiState.update {
-                    it.copy(explainingQuestionIds = it.explainingQuestionIds - rec.questionId)
+                    it.copy(
+                        explainingQuestionIds = it.explainingQuestionIds - rec.questionId,
+                        explainProgressDone = idx + 1
+                    )
                 }
                 if (res is ExplainResult.Success) {
                     generated++
@@ -1896,6 +1911,8 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update {
                 it.copy(
                     explainAllInProgress = false,
+                    explainProgressDone = 0,
+                    explainProgressTotal = 0,
                     statusMessage = if (it.language.isBangla) {
                         "${generated}টি প্রশ্নের ব্যাখ্যা ও সূত্র স্থায়ীভাবে সংরক্ষিত হয়েছে।"
                     } else {
@@ -1949,20 +1966,38 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
     ) {
         val patchRecord: (AttemptQuestionRecord) -> AttemptQuestionRecord = { rec ->
             if (rec.questionId != questionId) rec
-            else rec.copy(
-                reference = if (rec.reference.isBlank()) source else rec.reference,
-                sourceLabel = source.ifBlank { rec.sourceLabel },
-                explanationEn = if (!isBangla || rec.explanationEn.isBlank()) explanation else rec.explanationEn,
-                explanationBn = if (isBangla || rec.explanationBn.isBlank()) explanation else rec.explanationBn
-            )
+            else {
+                val cleanSrc = sanitizeSourceLabel(
+                    raw = source.ifBlank { rec.sourceLabel.ifBlank { rec.reference } },
+                    subjectEn = rec.topicEn,
+                    subjectBn = rec.topicBn,
+                    preferBn = isBangla,
+                    isBcsTrack = track == ExamTrack.BCS_PRELIM
+                )
+                rec.copy(
+                    reference = if (rec.reference.isBlank() || rec.reference.contains("canonical", ignoreCase = true) || rec.reference.contains(".json", ignoreCase = true)) cleanSrc else rec.reference,
+                    sourceLabel = cleanSrc,
+                    explanationEn = if (!isBangla || isBoilerplateExplanation(rec.explanationEn)) explanation else rec.explanationEn,
+                    explanationBn = if (isBangla || isBoilerplateExplanation(rec.explanationBn)) explanation else rec.explanationBn
+                )
+            }
         }
         val patchQuestion: (McqQuestion) -> McqQuestion = { q ->
             if (q.id != questionId) q
-            else q.copy(
-                reference = if (q.reference.isBlank()) source else q.reference,
-                explanationEn = if (!isBangla || q.explanationEn.isBlank()) explanation else q.explanationEn,
-                explanationBn = if (isBangla || q.explanationBn.isBlank()) explanation else q.explanationBn
-            )
+            else {
+                val cleanSrc = sanitizeSourceLabel(
+                    raw = source.ifBlank { q.reference },
+                    subjectEn = q.topicEn,
+                    subjectBn = q.topicBn,
+                    preferBn = isBangla,
+                    isBcsTrack = track == ExamTrack.BCS_PRELIM
+                )
+                q.copy(
+                    reference = if (q.reference.isBlank() || q.reference.contains("canonical", ignoreCase = true) || q.reference.contains(".json", ignoreCase = true)) cleanSrc else q.reference,
+                    explanationEn = if (!isBangla || isBoilerplateExplanation(q.explanationEn)) explanation else q.explanationEn,
+                    explanationBn = if (isBangla || isBoilerplateExplanation(q.explanationBn)) explanation else q.explanationBn
+                )
+            }
         }
 
         val state = _uiState.value
@@ -2704,8 +2739,8 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
                 optionsBn = d.options,
                 correctIndex = d.correctIndex.coerceIn(0, 3),
                 reference = d.reference.ifBlank { "PDF Import" },
-                explanationEn = d.explanation.ifBlank { "Imported from PDF study material." },
-                explanationBn = d.explanation.ifBlank { "PDF স্টাডি ম্যাটেরিয়াল থেকে সংগৃহীত।" },
+                explanationEn = d.explanation.takeUnless { isBoilerplateExplanation(it) }.orEmpty(),
+                explanationBn = d.explanation.takeUnless { isBoilerplateExplanation(it) }.orEmpty(),
                 isCustom = true,
                 track = targetTrack,
                 bankCategory = if (isBank) state.pdfTargetBankCategory else "",

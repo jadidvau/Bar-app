@@ -50,6 +50,7 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -98,6 +99,8 @@ fun ExamResultScreen(
     strings: UiStrings,
     explainingIds: Set<String> = emptySet(),
     explainAllInProgress: Boolean = false,
+    explainProgressDone: Int = 0,
+    explainProgressTotal: Int = 0,
     onGenerateExplanation: (AttemptQuestionRecord) -> Unit = {},
     onExplainAllMissing: () -> Unit = {},
     onSelectFilter: (ResultFilter) -> Unit,
@@ -307,44 +310,86 @@ fun ExamResultScreen(
                             }
                         }
 
-                        if (missingCount > 0) {
+                        if (missingCount > 0 || explainAllInProgress) {
                             item {
-                                OutlinedButton(
-                                    onClick = onExplainAllMissing,
-                                    enabled = !explainAllInProgress,
-                                    shape = RoundedCornerShape(14.dp),
-                                    border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.65f)),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(48.dp)
-                                        .testTag("explain_all_missing_button")
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = palette.accentSoft,
+                                    border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.55f)),
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    if (explainAllInProgress) {
-                                        CircularProgressIndicator(
-                                            strokeWidth = 2.dp,
-                                            color = palette.accent,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text(
-                                            if (strings.isBn) "ব্যাখ্যা তৈরি হচ্ছে..." else "Generating Explanations...",
-                                            color = palette.accent,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                    } else {
-                                        Icon(
-                                            Icons.Rounded.AutoAwesome,
-                                            contentDescription = null,
-                                            tint = palette.accent,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text(
-                                            if (strings.isBn) "অনুপস্থিত সব ব্যাখ্যা তৈরি করুন ($missingCount)"
-                                            else "Explain All Missing ($missingCount)",
-                                            color = palette.accent,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        if (explainAllInProgress) {
+                                            val total = explainProgressTotal.coerceAtLeast(missingCount.coerceAtLeast(1))
+                                            val done = explainProgressDone.coerceIn(0, total)
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                ) {
+                                                    CircularProgressIndicator(
+                                                        strokeWidth = 2.dp,
+                                                        color = palette.accent,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                    Text(
+                                                        text = if (strings.isBn) "ব্যাখ্যা তৈরি হচ্ছে $done / $total..."
+                                                        else "Explaining $done / $total...",
+                                                        style = MaterialTheme.typography.labelLarge,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = palette.accent
+                                                    )
+                                                }
+                                                Text(
+                                                    text = "${((done.toFloat() / total.toFloat()) * 100f).toInt()}%",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = palette.accent
+                                                )
+                                            }
+                                            LinearProgressIndicator(
+                                                progress = { done.toFloat() / total.toFloat() },
+                                                color = palette.accent,
+                                                trackColor = palette.accent.copy(alpha = 0.18f),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(6.dp)
+                                                    .clip(RoundedCornerShape(4.dp))
+                                            )
+                                        } else {
+                                            Button(
+                                                onClick = onExplainAllMissing,
+                                                shape = RoundedCornerShape(12.dp),
+                                                colors = ButtonDefaults.buttonColors(
+                                                    containerColor = palette.accent,
+                                                    contentColor = Color(0xFF0A1220)
+                                                ),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(48.dp)
+                                                    .testTag("explain_all_missing_button")
+                                            ) {
+                                                Icon(
+                                                    Icons.Rounded.AutoAwesome,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Text(
+                                                    if (strings.isBn) "সব প্রশ্নের ব্যাখ্যা তৈরি করুন ($missingCount)"
+                                                    else "Generate Explanations for All Questions ($missingCount)",
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -493,7 +538,13 @@ private fun ReviewQuestionCard(
                         fontWeight = FontWeight.Bold
                     )
                 }
-                CitationBadge(text = record.reference)
+                CitationBadge(
+                    text = record.cleanSource(
+                        preferBn = useBn,
+                        unitShortEn = act?.shortCode ?: "",
+                        unitShortBn = act?.shortCode ?: ""
+                    )
+                )
             }
 
             Text(
@@ -577,7 +628,11 @@ private fun ReviewQuestionCard(
                 record.isWrong -> if (useBn) "কেন ভুল ও সঠিক উত্তরের ব্যাখ্যা" else "Why wrong & why right answer"
                 else -> if (useBn) "সঠিক উত্তর ও ব্যাখ্যা" else "Correct answer & explanation"
             }
-            val sourceText = record.resolvedSource.ifBlank { act?.nameEn ?: "Study Bank" }
+            val sourceText = record.cleanSource(
+                preferBn = useBn,
+                unitShortEn = act?.shortCode ?: record.topicEn,
+                unitShortBn = act?.shortCode ?: record.topicBn
+            )
             val explanationBody = record.displayExplanation(strings.isBn)
 
             Surface(
@@ -676,9 +731,9 @@ private fun ReviewQuestionCard(
                             } else {
                                 Text(
                                     text = if (useBn) {
-                                        "এই সিঙ্ক করা বা ইমপোর্ট করা প্রশ্নে এখনো ব্যাখ্যা যুক্ত হয়নি।"
+                                        "এই প্রশ্নের বিস্তারিত ব্যাখ্যা এখনো যুক্ত হয়নি। নিচের বাটনে ট্যাপ করে AI থেকে ব্যাখ্যা ও সূত্র তৈরি করুন।"
                                     } else {
-                                        "This synced or imported question doesn't have an explanation yet."
+                                        "No detailed explanation saved yet. Tap below to generate a conceptual explanation & source with AI."
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -703,7 +758,7 @@ private fun ReviewQuestionCard(
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(
-                                            if (useBn) "ব্যাখ্যা তৈরি হচ্ছে..." else "Generating...",
+                                            if (useBn) "ব্যাখ্যা তৈরি হচ্ছে..." else "Explaining...",
                                             fontWeight = FontWeight.Bold
                                         )
                                     } else {
@@ -714,7 +769,7 @@ private fun ReviewQuestionCard(
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text(
-                                            if (useBn) "ব্যাখ্যা + সূত্র তৈরি করুন" else "Generate Explanation + Source",
+                                            if (useBn) "AI দিয়ে ব্যাখ্যা করুন" else "Explain with AI",
                                             fontWeight = FontWeight.Bold
                                         )
                                     }

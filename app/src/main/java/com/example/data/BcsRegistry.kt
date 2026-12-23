@@ -149,6 +149,16 @@ object BcsRegistry {
                 return "${enDigits}${ordinalSuffix(enDigits)} BCS"
             }
         }
+        val clean = candidate.lowercase()
+        val looksRawFile = clean.contains("canonical") ||
+            clean.contains("merged") ||
+            clean.contains(".json") ||
+            clean.contains(".csv") ||
+            clean.contains("dataset") ||
+            (candidate.count { it == '_' } >= 2 && !candidate.contains(' '))
+        if (looksRawFile || candidate.isBlank()) {
+            return "BCS Preliminary"
+        }
         return candidate.take(24)
     }
 
