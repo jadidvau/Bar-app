@@ -41,7 +41,38 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
+      - name: Generate version metadata (version.json)
+        id: version
+        run: |
+          BUILD_NUM="${{ github.run_number }}"
+          APP_VER="1.0.${BUILD_NUM}"
+          TAG_NAME="v${APP_VER}"
+          COMMIT_MSG=$(git log -1 --pretty=%s)
+          BUILD_DATE=$(date -u +"%Y-%m-%d %H:%M UTC")
+          mkdir -p public
+          cat <<EOF > public/version.json
+          {
+            "version": "${APP_VER}",
+            "build": ${BUILD_NUM},
+            "tag": "${TAG_NAME}",
+            "notes": "Build #${BUILD_NUM} (${BUILD_DATE})",
+            "downloadUrl": "https://github.com/jadidvau/Bar-app/releases/latest/download/BD-Bar-Council-Prep.apk"
+          }
+          EOF
+          echo "app_version=${APP_VER}" >> "$GITHUB_OUTPUT"
+          echo "build_number=${BUILD_NUM}" >> "$GITHUB_OUTPUT"
+          echo "tag_name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
+          echo "build_date=${BUILD_DATE}" >> "$GITHUB_OUTPUT"
+          {
+            echo "commit_msg<<EOF"
+            echo "${COMMIT_MSG}"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Build Debug APK
+        env:
+          APP_VERSION_NAME: ${{ steps.version.outputs.app_version }}
+          APP_BUILD_NUMBER: ${{ steps.version.outputs.build_number }}
         run: ./gradlew assembleDebug --no-daemon
 
       - name: Copy APK to clean filename
@@ -58,24 +89,22 @@ jobs:
         if: github.event_name != 'pull_request'
         id: notes
         run: |
-          COMMIT_MSG=$(git log -1 --pretty=%s)
-          BUILD_DATE=$(date -u +"%Y-%m-%d %H:%M UTC")
           {
             echo "body<<EOF"
-            echo "### BD Bar Council & Job Prep — v1.0.0 (Build #${{ github.run_number }})"
-            echo "- **Latest change:** ${COMMIT_MSG}"
-            echo "- **Built on:** ${BUILD_DATE}"
+            echo "### BD Bar Council & Job Prep ${{ steps.version.outputs.tag_name }} (Build #${{ steps.version.outputs.build_number }})"
+            echo "- **Latest change:** ${{ steps.version.outputs.commit_msg }}"
+            echo "- **Built on:** ${{ steps.version.outputs.build_date }}"
             echo ""
             echo "Tap **BD-Bar-Council-Prep.apk** below to download and install the latest Android APK."
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Publish Latest GitHub Release
+      - name: Publish Versioned GitHub Release
         if: github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: latest
-          name: BD Bar Council & Job Prep v1.0.0 (Build #${{ github.run_number }})
+          tag_name: ${{ steps.version.outputs.tag_name }}
+          name: BD Bar Council & Job Prep ${{ steps.version.outputs.tag_name }}
           body: ${{ steps.notes.outputs.body }}
           files: BD-Bar-Council-Prep.apk
           make_latest: true

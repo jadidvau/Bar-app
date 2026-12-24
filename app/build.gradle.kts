@@ -13,11 +13,16 @@ android {
   compileSdk { version = release(37) { minorApiLevel = 0 } }
 
   defaultConfig {
+    val ciVersionName = System.getenv("APP_VERSION_NAME")?.trim().takeUnless { it.isNullOrEmpty() } ?: "1.0.0"
+    val ciBuildNumber = System.getenv("APP_BUILD_NUMBER")?.trim()?.toIntOrNull() ?: 0
+
     applicationId = "com.jadidmollik.barcouncilprep"
     minSdk = 24
     targetSdk = 37
-    versionCode = 1
-    versionName = "1.0"
+    versionCode = if (ciBuildNumber > 0) ciBuildNumber else 1
+    versionName = ciVersionName
+    buildConfigField("String", "APP_VERSION_NAME", "\"$ciVersionName\"")
+    buildConfigField("int", "APP_BUILD_NUMBER", "$ciBuildNumber")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
