@@ -31,6 +31,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.stringsFor
@@ -89,9 +93,8 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import com.example.data.AppUpdateInfo
 import com.example.ui.components.GlassCard
-import com.example.ui.components.openExternalUrl
+import com.example.ui.components.UpdateAvailableOverlay
 import com.example.ui.theme.LocalTrackPalette
 import com.example.ui.theme.BarCouncilTheme
 import com.example.viewmodel.PrepViewModel
@@ -193,6 +196,17 @@ fun BarCouncilApp(viewModel: PrepViewModel) {
     val strings = remember(state.language) { stringsFor(state.language) }
     val snackbarHostState = remember { SnackbarHostState() }
     var showSplash by rememberSaveable { mutableStateOf(true) }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, viewModel) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.refreshUpdateInstallPermission()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     LaunchedEffect(state.statusMessage) {
         state.statusMessage?.let { msg ->
@@ -488,152 +502,16 @@ fun BarCouncilApp(viewModel: PrepViewModel) {
 
             UpdateAvailableOverlay(
                 updateInfo = if (showSplash) null else state.availableUpdate,
+                progress = state.updateProgress,
                 isBn = state.language.isBangla,
+                onStartDownload = viewModel::startInAppUpdateDownload,
+                onCancelDownload = viewModel::cancelInAppUpdateDownload,
+                onInstallNow = viewModel::installDownloadedUpdate,
                 onDismiss = viewModel::dismissUpdateDialog,
-                onAccept = viewModel::markUpdateAccepted
+                onBrowserFallbackAccepted = viewModel::markUpdateAccepted
             )
         }
     }
     }
 }
 
-@Composable
-private fun UpdateAvailableOverlay(
-    updateInfo: AppUpdateInfo?,
-    isBn: Boolean,
-    onDismiss: () -> Unit,
-    onAccept: () -> Unit
-) {
-    val context = LocalContext.current
-    val palette = LocalTrackPalette.current
-
-    AnimatedVisibility(
-        visible = updateInfo != null,
-        enter = fadeIn(tween(220)) + scaleIn(tween(260), initialScale = 0.94f),
-        exit = fadeOut(tween(180)) + scaleOut(tween(180), targetScale = 0.95f)
-    ) {
-        val info = updateInfo ?: return@AnimatedVisibility
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.62f))
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onDismiss
-                )
-                .padding(20.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            GlassCard(
-                shape = RoundedCornerShape(24.dp),
-                borderColor = palette.accent.copy(alpha = 0.65f),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 420.dp)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {}
-                    )
-                    .testTag("update_available_modal")
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = palette.accentSoft,
-                            modifier = Modifier.size(44.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.SystemUpdate,
-                                    contentDescription = null,
-                                    tint = palette.accent,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            }
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (isBn) "নতুন আপডেট পাওয়া গেছে" else "New Update Available",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = listOf(info.title, info.publishedAt.take(10))
-                                    .filter { it.isNotBlank() }
-                                    .joinToString(" • "),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = palette.accent
-                            )
-                        }
-                    }
-
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (palette.isDark) Color.White.copy(alpha = 0.05f) else Color(0xFFF1F5F9),
-                        border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.22f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 56.dp, max = 180.dp)
-                    ) {
-                        Text(
-                            text = info.releaseNotes,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier
-                                .verticalScroll(rememberScrollState())
-                                .padding(12.dp)
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = onDismiss,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("update_later_button")
-                        ) {
-                            Text(if (isBn) "পরে" else "Later")
-                        }
-                        Button(
-                            onClick = {
-                                openExternalUrl(context, info.downloadUrl)
-                                onAccept()
-                            },
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = palette.accent,
-                                contentColor = Color(0xFF0A1220)
-                            ),
-                            modifier = Modifier
-                                .weight(1.3f)
-                                .height(48.dp)
-                                .testTag("update_now_button")
-                        ) {
-                            Text(
-                                text = if (isBn) "এখনই আপডেট করুন" else "Update Now",
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}

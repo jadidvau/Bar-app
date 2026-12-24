@@ -9,6 +9,8 @@ import com.example.data.AiGenResult
 import com.example.data.AiProviderRouter
 import com.example.data.AiRawResult
 import com.example.data.ApiKeyTestResult
+import com.example.data.ApkUpdatePhase
+import com.example.data.ApkUpdateProgress
 import com.example.data.AppStorage
 import com.example.data.AppUpdateInfo
 import com.example.data.AppVersion
@@ -17,6 +19,8 @@ import com.example.data.CloudSyncResult
 import com.example.data.CloudSyncService
 import com.example.data.ExplainResult
 import com.example.data.GeminiMcqGenerator
+import com.example.data.InAppApkUpdater
+import com.example.data.InstallLaunchResult
 import com.example.data.LawAiResult
 import com.example.data.LawAiService
 import com.example.data.PdfExtractResult
@@ -154,6 +158,7 @@ data class PrepUiState(
     val availableUpdate: AppUpdateInfo? = null,
     val checkingForUpdate: Boolean = false,
     val updateStatusMessage: String? = null,
+    val updateProgress: ApkUpdateProgress = ApkUpdateProgress(),
     // BD Law AI Legal Research & Q&A
     val lawAiEntries: List<LawAiEntry> = emptyList(),
     val lawAiLoading: Boolean = false,
@@ -446,14 +451,17 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
             )
             when (res) {
                 is UpdateCheckResult.UpdateAvailable -> {
-                    _uiState.update {
-                        it.copy(
+                    _uiState.update { state ->
+                        val keepReady = state.updateProgress.isReadyToInstall &&
+                            state.updateProgress.tagName == res.info.tagName
+                        state.copy(
                             checkingForUpdate = false,
                             availableUpdate = res.info,
+                            updateProgress = if (keepReady) state.updateProgress else ApkUpdateProgress(tagName = res.info.tagName),
                             updateStatusMessage = if (manual) {
-                                if (it.language.isBangla) "নতুন আপডেট পাওয়া গেছে!"
+                                if (state.language.isBangla) "নতুন আপডেট পাওয়া গেছে!"
                                 else "New update available!"
-                            } else it.updateStatusMessage
+                            } else state.updateStatusMessage
                         )
                     }
                 }
@@ -486,10 +494,125 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun startInAppUpdateDownload() {
+        val info = _uiState.value.availableUpdate ?: return
+        if (_uiState.value.updateProgress.isBusy) return
+        val appContext = getApplication<Application>()
+        InAppApkUpdater.downloadAndInstall(
+            context = appContext,
+            url = info.downloadUrl,
+            tagName = info.tagName
+        ) { progress ->
+            _uiState.update { state ->
+                // Ignore stale progress callbacks if user already switched to a different release
+                if (state.availableUpdate != null && state.availableUpdate.tagName != progress.tagName && progress.tagName != null) {
+                    state
+                } else {
+                    state.copy(updateProgress = progress)
+                }
+            }
+        }
+    }
+
+    fun cancelInAppUpdateDownload() {
+        InAppApkUpdater.cancelDownload()
+        val tag = _uiState.value.availableUpdate?.tagName
+        _uiState.update {
+            it.copy(
+                updateProgress = ApkUpdateProgress(
+                    phase = ApkUpdatePhase.CANCELLED,
+                    statusMessage = if (it.language.isBangla) "ডাউনলোড বাতিল করা হয়েছে।" else "Download cancelled.",
+                    tagName = tag
+                )
+            )
+        }
+    }
+
+    fun installDownloadedUpdate() {
+        val appContext = getApplication<Application>()
+        val currentProgress = _uiState.value.updateProgress
+        val tag = _uiState.value.availableUpdate?.tagName ?: currentProgress.tagName
+        when (val result = InAppApkUpdater.installDownloadedApk(appContext, currentProgress.apkFilePath)) {
+            is InstallLaunchResult.Launched -> {
+                _uiState.update {
+                    it.copy(
+                        updateProgress = it.updateProgress.copy(
+                            phase = ApkUpdatePhase.INSTALLING,
+                            percent = 100,
+                            statusMessage = if (it.language.isBangla) {
+                                "ইনস্টলার খোলা হয়েছে — আপডেট সম্পন্ন করতে Update ট্যাপ করুন।"
+                            } else {
+                                "Installer opened — tap Update to finish."
+                            },
+                            tagName = tag
+                        )
+                    )
+                }
+            }
+            is InstallLaunchResult.NeedsPermission -> {
+                _uiState.update {
+                    it.copy(
+                        updateProgress = it.updateProgress.copy(
+                            phase = ApkUpdatePhase.NEEDS_PERMISSION,
+                            percent = 100,
+                            statusMessage = if (it.language.isBangla) {
+                                "'Install unknown apps' চালু করুন, তারপর Install Update ট্যাপ করুন।"
+                            } else {
+                                result.message
+                            },
+                            tagName = tag
+                        )
+                    )
+                }
+            }
+            is InstallLaunchResult.Failed -> {
+                _uiState.update {
+                    it.copy(
+                        updateProgress = it.updateProgress.copy(
+                            phase = ApkUpdatePhase.ERROR,
+                            statusMessage = result.message,
+                            tagName = tag
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    fun refreshUpdateInstallPermission() {
+        val state = _uiState.value
+        val prog = state.updateProgress
+        if (prog.phase == ApkUpdatePhase.NEEDS_PERMISSION &&
+            InAppApkUpdater.canInstallPackages(getApplication<Application>())
+        ) {
+            _uiState.update {
+                it.copy(
+                    updateProgress = prog.copy(
+                        phase = ApkUpdatePhase.READY,
+                        percent = 100,
+                        statusMessage = if (it.language.isBangla) {
+                            "অনুমতি পাওয়া গেছে! এখনই ইনস্টল করতে ট্যাপ করুন।"
+                        } else {
+                            "Permission granted! Tap Install Update Now."
+                        }
+                    )
+                )
+            }
+        }
+    }
+
     fun dismissUpdateDialog() {
         val info = _uiState.value.availableUpdate ?: return
+        if (_uiState.value.updateProgress.isBusy) {
+            InAppApkUpdater.cancelDownload()
+        }
         storage.saveDismissedRelease(info.tagName, info.publishedAt)
-        _uiState.update { it.copy(availableUpdate = null) }
+        _uiState.update {
+            it.copy(
+                availableUpdate = null,
+                updateProgress = ApkUpdateProgress()
+            )
+        }
     }
 
     fun markUpdateAccepted() {
@@ -497,7 +620,12 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
         if (info != null) {
             storage.saveDismissedRelease(info.tagName, info.publishedAt)
         }
-        _uiState.update { it.copy(availableUpdate = null) }
+        _uiState.update {
+            it.copy(
+                availableUpdate = null,
+                updateProgress = ApkUpdateProgress()
+            )
+        }
     }
 
     fun clearAiError() {
