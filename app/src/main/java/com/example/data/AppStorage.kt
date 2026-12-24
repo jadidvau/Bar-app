@@ -7,6 +7,11 @@ import com.example.model.AppLanguage
 import com.example.model.AttemptQuestionRecord
 import com.example.model.BankCategory
 import com.example.model.CustomJobTrack
+import com.example.model.DailyGkArticle
+import com.example.model.DailyGkCategory
+import com.example.model.DailyGkDayArchive
+import com.example.model.DailyGkImportance
+import com.example.model.DailyGkQuizQuestion
 import com.example.model.ExamAttempt
 import com.example.model.ExamMode
 import com.example.model.ExamTrack
@@ -40,6 +45,7 @@ class AppStorage(private val context: Context) {
     private val policeSiSeenFpsFile = File(context.filesDir, "police_si_seen_fps.txt")
     private val customJobTracksFile = File(context.filesDir, "custom_job_tracks.json")
     private val lawAiHistoryFile = File(context.filesDir, "law_ai_history.json")
+    private val dailyGkArchiveFile = File(context.filesDir, "daily_gk_archive.json")
     private val lastPdfTextFile = File(context.filesDir, "last_pdf_text.txt")
 
     fun loadDarkMode(): Boolean = prefs.getBoolean("dark_mode", false)
@@ -835,5 +841,123 @@ class AppStorage(private val context: Context) {
             modelUsed = o.optString("modelUsed", ""),
             usedGrounding = o.optBoolean("usedGrounding", false)
         )
+    }
+
+    fun loadDailyGkArchive(): List<DailyGkDayArchive> = runCatching {
+        if (!dailyGkArchiveFile.exists()) return emptyList()
+        val arr = JSONArray(dailyGkArchiveFile.readText(Charsets.UTF_8))
+        val out = mutableListOf<DailyGkDayArchive>()
+        for (i in 0 until arr.length()) {
+            val d = arr.optJSONObject(i) ?: continue
+            val dateKey = d.optString("dateKey", "").trim()
+            if (dateKey.isBlank()) continue
+            val articlesArr = d.optJSONArray("articles") ?: JSONArray()
+            val articles = mutableListOf<DailyGkArticle>()
+            for (j in 0 until articlesArr.length()) {
+                val a = articlesArr.optJSONObject(j) ?: continue
+                val headline = a.optString("headlineBn", "").trim()
+                if (headline.isBlank()) continue
+                articles.add(
+                    DailyGkArticle(
+                        id = a.optString("id", "gk_${dateKey}_$j"),
+                        dateKey = a.optString("dateKey", dateKey),
+                        headlineBn = headline,
+                        headlineEn = a.optString("headlineEn", ""),
+                        summaryBn = a.optString("summaryBn", ""),
+                        keyFactBn = a.optString("keyFactBn", ""),
+                        category = DailyGkCategory.fromRaw(a.optString("category", "")),
+                        importance = DailyGkImportance.fromRaw(a.optString("importance", "Medium")),
+                        sourceName = a.optString("sourceName", "News Portal"),
+                        sourceUrl = a.optString("sourceUrl", ""),
+                        publishedAt = a.optString("publishedAt", dateKey),
+                        isBookmarked = a.optBoolean("isBookmarked", false),
+                        isAiCurated = a.optBoolean("isAiCurated", true)
+                    )
+                )
+            }
+            val quizArr = d.optJSONArray("quizQuestions") ?: JSONArray()
+            val quiz = mutableListOf<DailyGkQuizQuestion>()
+            for (j in 0 until quizArr.length()) {
+                val q = quizArr.optJSONObject(j) ?: continue
+                val qText = q.optString("questionBn", "").trim()
+                val opts = q.optJSONArray("optionsBn")?.let { jsonArrayToStrings(it) } ?: emptyList()
+                if (qText.isBlank() || opts.size < 4) continue
+                quiz.add(
+                    DailyGkQuizQuestion(
+                        id = q.optString("id", "gkq_${dateKey}_$j"),
+                        dateKey = q.optString("dateKey", dateKey),
+                        questionBn = qText,
+                        optionsBn = opts.take(4),
+                        correctIndex = q.optInt("correctIndex", 0).coerceIn(0, 3),
+                        explanationBn = q.optString("explanationBn", ""),
+                        sourceName = q.optString("sourceName", "Daily GK"),
+                        category = DailyGkCategory.fromRaw(q.optString("category", ""))
+                    )
+                )
+            }
+            out.add(
+                DailyGkDayArchive(
+                    dateKey = dateKey,
+                    lastUpdatedMillis = d.optLong("lastUpdatedMillis", 0L),
+                    articles = articles,
+                    quizQuestions = quiz,
+                    aiCurated = d.optBoolean("aiCurated", false),
+                    modelUsed = d.optString("modelUsed", ""),
+                    sourcesFetched = d.optJSONArray("sourcesFetched")?.let { jsonArrayToStrings(it) } ?: emptyList(),
+                    quizAddedToBank = d.optBoolean("quizAddedToBank", false)
+                )
+            )
+        }
+        out.sortedByDescending { it.dateKey }
+    }.getOrDefault(emptyList())
+
+    fun saveDailyGkArchive(days: List<DailyGkDayArchive>) {
+        runCatching {
+            val arr = JSONArray()
+            days.sortedByDescending { it.dateKey }.take(365).forEach { day ->
+                arr.put(JSONObject().apply {
+                    put("dateKey", day.dateKey)
+                    put("lastUpdatedMillis", day.lastUpdatedMillis)
+                    put("aiCurated", day.aiCurated)
+                    put("modelUsed", day.modelUsed)
+                    put("sourcesFetched", JSONArray(day.sourcesFetched))
+                    put("quizAddedToBank", day.quizAddedToBank)
+                    put("articles", JSONArray().apply {
+                        day.articles.forEach { a ->
+                            put(JSONObject().apply {
+                                put("id", a.id)
+                                put("dateKey", a.dateKey)
+                                put("headlineBn", a.headlineBn)
+                                put("headlineEn", a.headlineEn)
+                                put("summaryBn", a.summaryBn)
+                                put("keyFactBn", a.keyFactBn)
+                                put("category", a.category.labelBn)
+                                put("importance", a.importance.labelEn)
+                                put("sourceName", a.sourceName)
+                                put("sourceUrl", a.sourceUrl)
+                                put("publishedAt", a.publishedAt)
+                                put("isBookmarked", a.isBookmarked)
+                                put("isAiCurated", a.isAiCurated)
+                            })
+                        }
+                    })
+                    put("quizQuestions", JSONArray().apply {
+                        day.quizQuestions.forEach { q ->
+                            put(JSONObject().apply {
+                                put("id", q.id)
+                                put("dateKey", q.dateKey)
+                                put("questionBn", q.questionBn)
+                                put("optionsBn", JSONArray(q.optionsBn))
+                                put("correctIndex", q.correctIndex)
+                                put("explanationBn", q.explanationBn)
+                                put("sourceName", q.sourceName)
+                                put("category", q.category.labelBn)
+                            })
+                        }
+                    })
+                })
+            }
+            dailyGkArchiveFile.writeText(arr.toString(), Charsets.UTF_8)
+        }
     }
 }

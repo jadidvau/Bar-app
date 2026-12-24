@@ -52,6 +52,7 @@ import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Newspaper
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Public
@@ -175,6 +176,7 @@ fun HomeScreen(
     onOpenSettingsForKey: () -> Unit,
     onClearAiError: () -> Unit,
     onOpenLawAi: () -> Unit = {},
+    onOpenDailyGk: () -> Unit = {},
     onSelectAct: (String) -> Unit
 ) {
     val palette = LocalTrackPalette.current
@@ -534,6 +536,115 @@ fun HomeScreen(
                                         imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                                         contentDescription = "Open BD Law AI",
                                         tint = Color(0xFF0A1220),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2c. Glowing Daily GK & News Quick-Access Card (uncluttered dock)
+            item {
+                val gkEmerald = Color(0xFF10B981)
+                val gkInteraction = remember { MutableInteractionSource() }
+                val gkPressed by gkInteraction.collectIsPressedAsState()
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = if (palette.isDark) Color(0xFF0A1B1A) else Color.White,
+                    border = BorderStroke(1.2.dp, gkEmerald.copy(alpha = if (palette.isDark) 0.52f else 0.42f)),
+                    shadowElevation = if (palette.isDark) 6.dp else 4.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .springBounce(gkPressed, 0.975f)
+                        .clip(RoundedCornerShape(20.dp))
+                        .clickable(
+                            interactionSource = gkInteraction,
+                            indication = androidx.compose.material3.ripple(color = gkEmerald),
+                            onClick = onOpenDailyGk
+                        )
+                        .testTag("home_daily_gk_card")
+                ) {
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        ShimmerBox(
+                            baseColor = Color.Transparent,
+                            highlightColor = gkEmerald.copy(alpha = if (palette.isDark) 0.13f else 0.09f),
+                            durationMs = 3000,
+                            modifier = Modifier.matchParentSize()
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = gkEmerald.copy(alpha = if (palette.isDark) 0.20f else 0.14f),
+                                border = BorderStroke(1.dp, gkEmerald.copy(alpha = 0.55f)),
+                                modifier = Modifier.size(46.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Newspaper,
+                                        contentDescription = "Daily GK & News",
+                                        tint = gkEmerald,
+                                        modifier = Modifier.size(23.dp)
+                                    )
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = if (strings.isBn) "দৈনিক সাম্প্রতিক GK" else "Daily GK & News",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = gkEmerald.copy(alpha = 0.18f)
+                                    ) {
+                                        Text(
+                                            text = if (state.todayGkCount > 0) {
+                                                if (strings.isBn) "${state.todayGkCount}টি আপডেট" else "${state.todayGkCount} LIVE"
+                                            } else {
+                                                if (strings.isBn) "লাইভ" else "LIVE"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                            fontWeight = FontWeight.Bold,
+                                            color = gkEmerald,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = if (strings.isBn) {
+                                        "আজকের GK • লাইভ সংবাদ, আর্কাইভ ও ডেইলি কুইজ"
+                                    } else {
+                                        "Today's GK • Live Feed & Quiz"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Surface(
+                                shape = CircleShape,
+                                color = gkEmerald,
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                        contentDescription = "Open Daily GK",
+                                        tint = Color(0xFF061612),
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }

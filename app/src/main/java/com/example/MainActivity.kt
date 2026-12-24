@@ -47,6 +47,7 @@ import com.example.ui.components.BrandedSplashOverlay
 import com.example.ui.components.FloatingGlassBottomDock
 import com.example.ui.components.LocalPerformanceMode
 import com.example.ui.screens.AboutSettingsScreen
+import com.example.ui.screens.DailyGkScreen
 import com.example.ui.screens.ExamResultScreen
 import com.example.ui.screens.ExamRunScreen
 import com.example.ui.screens.ExamsConfigScreen
@@ -302,6 +303,25 @@ fun BarCouncilApp(viewModel: PrepViewModel) {
                         )
                     }
 
+                    ActiveScreen.DAILY_GK -> {
+                        DailyGkScreen(
+                            state = state,
+                            strings = strings,
+                            onRefresh = { viewModel.refreshDailyGk(manual = true) },
+                            onSetTab = viewModel::setDailyGkTab,
+                            onSetCategory = viewModel::setDailyGkCategory,
+                            onSetSearchQuery = viewModel::setDailyGkSearchQuery,
+                            onSelectArchiveDate = viewModel::selectDailyGkArchiveDate,
+                            onToggleBookmark = viewModel::toggleDailyGkBookmark,
+                            onStartQuiz = viewModel::startDailyGkQuiz,
+                            onAddQuizToBanks = viewModel::addDailyGkQuizToBanks,
+                            onOpenSettingsForKey = viewModel::openSettingsForApiKey,
+                            onClearError = viewModel::clearDailyGkError,
+                            onNotify = viewModel::notifyMessage,
+                            onBack = viewModel::navigateBackToTabs
+                        )
+                    }
+
                     ActiveScreen.TABS -> {
                         AmbientTrackBackground {
                             Box(modifier = Modifier.fillMaxSize()) {
@@ -354,6 +374,7 @@ fun BarCouncilApp(viewModel: PrepViewModel) {
                                                     onOpenSettingsForKey = viewModel::openSettingsForApiKey,
                                                     onClearAiError = viewModel::clearAiError,
                                                     onOpenLawAi = viewModel::openLawAi,
+                                                    onOpenDailyGk = viewModel::openDailyGk,
                                                     onSelectAct = viewModel::quickOpenActExam
                                                 )
 

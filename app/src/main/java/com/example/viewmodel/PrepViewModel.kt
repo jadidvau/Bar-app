@@ -17,6 +17,8 @@ import com.example.data.AppVersion
 import com.example.data.BcsRegistry
 import com.example.data.CloudSyncResult
 import com.example.data.CloudSyncService
+import com.example.data.DailyGkFetchResult
+import com.example.data.DailyGkService
 import com.example.data.ExplainResult
 import com.example.data.GeminiMcqGenerator
 import com.example.data.InAppApkUpdater
@@ -45,6 +47,10 @@ import com.example.model.AttemptQuestionRecord
 import com.example.model.BankCategory
 import com.example.model.CloudSyncState
 import com.example.model.CustomJobTrack
+import com.example.model.DailyGkArticle
+import com.example.model.DailyGkCategory
+import com.example.model.DailyGkDayArchive
+import com.example.model.DailyGkTab
 import com.example.model.DifficultyLevel
 import com.example.model.ExamAttempt
 import com.example.model.ExamConfig
@@ -168,8 +174,26 @@ data class PrepUiState(
     val lawAiTranslatingIds: Set<String> = emptySet(),
     val lawAiGeneratingMcqIds: Set<String> = emptySet(),
     val lawAiSearchQuery: String = "",
-    val lawAiFilter: LawAiFilter = LawAiFilter.ALL
+    val lawAiFilter: LawAiFilter = LawAiFilter.ALL,
+    // Daily GK & News (দৈনিক সাম্প্রতিক GK)
+    val dailyGkArchives: List<DailyGkDayArchive> = emptyList(),
+    val dailyGkLoading: Boolean = false,
+    val dailyGkStatusText: String = "",
+    val dailyGkError: String? = null,
+    val dailyGkMissingKeyHint: Boolean = false,
+    val dailyGkTab: DailyGkTab = DailyGkTab.TODAY,
+    val dailyGkCategory: DailyGkCategory = DailyGkCategory.ALL,
+    val dailyGkSearchQuery: String = "",
+    val dailyGkSelectedArchiveDate: String? = null
 ) {
+    val todayGkDateKey: String get() = DailyGkService.todayDateKey()
+    val todayGkArchive: DailyGkDayArchive?
+        get() = dailyGkArchives.firstOrNull { it.dateKey == todayGkDateKey }
+    val todayGkCount: Int get() = todayGkArchive?.articles?.size ?: 0
+    val dailyGkTotalSavedCount: Int
+        get() = dailyGkArchives.sumOf { d -> d.articles.count { it.isBookmarked } }
+    val dailyGkBookmarkedArticles: List<DailyGkArticle>
+        get() = dailyGkArchives.flatMap { d -> d.articles.filter { it.isBookmarked } }
     val customQuestionCount: Int get() = allQuestions.count { it.isCustom }
     val bcsSyncedQuestionCount: Int get() = bcsQuestions.count { it.isCustom }
     val bankCustomQuestionCount: Int get() = bankQuestions.count { it.isCustom }
@@ -332,7 +356,8 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
                     jobSeen = storage.loadCustomJobSeenQuestions(activeJobId),
                     jobSeenFps = storage.loadCustomJobSeenFingerprints(activeJobId),
                     jobHist = storage.loadCustomJobHistory(activeJobId),
-                    lawAiHistory = storage.loadLawAiHistory()
+                    lawAiHistory = storage.loadLawAiHistory(),
+                    dailyGkArchive = storage.loadDailyGkArchive()
                 )
             }
 
@@ -374,7 +399,8 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
                         totalSynced = snapshot.bcsSaved.size,
                         lastSyncedAtMillis = snapshot.bcsLastSync
                     ),
-                    lawAiEntries = snapshot.lawAiHistory
+                    lawAiEntries = snapshot.lawAiHistory,
+                    dailyGkArchives = snapshot.dailyGkArchive
                 )
             }
 
@@ -385,6 +411,13 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
 
             // Silent background check for newer GitHub Releases
             checkForAppUpdates(manual = false)
+
+            // Silent once-per-day auto-fetch for Daily GK & News if today isn't cached yet
+            val todayKey = DailyGkService.todayDateKey()
+            val todayCached = snapshot.dailyGkArchive.firstOrNull { it.dateKey == todayKey }
+            if (todayCached == null || todayCached.articles.isEmpty()) {
+                refreshDailyGk(manual = false)
+            }
         }
     }
 
@@ -411,7 +444,8 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
         val jobSeen: Set<String>,
         val jobSeenFps: Set<String>,
         val jobHist: List<ExamAttempt>,
-        val lawAiHistory: List<LawAiEntry>
+        val lawAiHistory: List<LawAiEntry>,
+        val dailyGkArchive: List<DailyGkDayArchive>
     )
 
     private fun mergeUniqueById(base: List<McqQuestion>, extra: List<McqQuestion>): List<McqQuestion> {
@@ -3411,6 +3445,243 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     }
                 }
+            }
+        }
+    }
+
+    // ---- Daily GK & News (দৈনিক সাম্প্রতিক GK) ----
+
+    fun openDailyGk() {
+        _uiState.update {
+            it.copy(
+                activeScreen = ActiveScreen.DAILY_GK,
+                dailyGkError = null
+            )
+        }
+        val today = _uiState.value.todayGkArchive
+        if (today == null && !_uiState.value.dailyGkLoading) {
+            refreshDailyGk(manual = false)
+        }
+    }
+
+    fun setDailyGkTab(tab: DailyGkTab) {
+        _uiState.update { it.copy(dailyGkTab = tab) }
+    }
+
+    fun setDailyGkCategory(category: DailyGkCategory) {
+        _uiState.update { it.copy(dailyGkCategory = category) }
+    }
+
+    fun setDailyGkSearchQuery(query: String) {
+        _uiState.update { it.copy(dailyGkSearchQuery = query) }
+    }
+
+    fun selectDailyGkArchiveDate(dateKey: String?) {
+        _uiState.update { it.copy(dailyGkSelectedArchiveDate = dateKey) }
+    }
+
+    fun clearDailyGkError() {
+        _uiState.update { it.copy(dailyGkError = null) }
+    }
+
+    fun refreshDailyGk(manual: Boolean = true) {
+        if (_uiState.value.dailyGkLoading) return
+        val cfg = _uiState.value.aiProviderConfig
+        val dateKey = DailyGkService.todayDateKey()
+        val isBn = _uiState.value.language.isBangla
+
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    dailyGkLoading = true,
+                    dailyGkError = null,
+                    dailyGkStatusText = if (isBn) {
+                        "বাংলাদেশি সংবাদপত্র থেকে সর্বশেষ খবর আনা হচ্ছে..."
+                    } else {
+                        "Fetching headlines from Bangladeshi news portals..."
+                    }
+                )
+            }
+            when (val res = DailyGkService.fetchAndCurateTodayGk(
+                config = cfg,
+                existingDateKey = dateKey,
+                onStatusUpdate = { status ->
+                    _uiState.update { it.copy(dailyGkStatusText = status) }
+                }
+            )) {
+                is DailyGkFetchResult.Success -> {
+                    val currentArchives = _uiState.value.dailyGkArchives
+                    val prevDay = currentArchives.firstOrNull { it.dateKey == dateKey }
+                    // Preserve any bookmarks the user already saved for today's headlines
+                    val prevBookmarkedUrls = prevDay?.articles
+                        ?.filter { it.isBookmarked && it.sourceUrl.isNotBlank() }
+                        ?.map { it.sourceUrl }
+                        ?.toSet().orEmpty()
+                    val prevBookmarkedTitles = prevDay?.articles
+                        ?.filter { it.isBookmarked }
+                        ?.map { it.headlineBn.trim().lowercase() }
+                        ?.toSet().orEmpty()
+
+                    val mergedArticles = res.archive.articles.map { a ->
+                        val wasSaved = (a.sourceUrl.isNotBlank() && a.sourceUrl in prevBookmarkedUrls) ||
+                            a.headlineBn.trim().lowercase() in prevBookmarkedTitles
+                        if (wasSaved) a.copy(isBookmarked = true) else a
+                    }
+                    val finalDay = res.archive.copy(
+                        articles = mergedArticles,
+                        quizAddedToBank = if (res.archive.quizQuestions.isEmpty()) {
+                            prevDay?.quizAddedToBank ?: false
+                        } else false
+                    )
+                    val updatedList = (listOf(finalDay) + currentArchives.filterNot { it.dateKey == dateKey })
+                        .sortedByDescending { it.dateKey }
+                    withContext(Dispatchers.IO) { storage.saveDailyGkArchive(updatedList) }
+
+                    _uiState.update {
+                        it.copy(
+                            dailyGkArchives = updatedList,
+                            dailyGkLoading = false,
+                            dailyGkStatusText = "",
+                            dailyGkMissingKeyHint = res.missingAiKey || !finalDay.aiCurated,
+                            dailyGkError = if (manual) res.aiFallbackWarning else null,
+                            statusMessage = if (manual) {
+                                if (finalDay.aiCurated) {
+                                    if (isBn) "আজকের ${finalDay.articles.size}টি GK ও ${finalDay.quizQuestions.size}টি কুইজ আপডেট হয়েছে!"
+                                    else "Updated ${finalDay.articles.size} GK cards & ${finalDay.quizQuestions.size} quiz MCQs!"
+                                } else {
+                                    if (isBn) "${finalDay.articles.size}টি সংবাদ শিরোনাম আনা হয়েছে।"
+                                    else "Loaded ${finalDay.articles.size} news headlines."
+                                }
+                            } else it.statusMessage
+                        )
+                    }
+                }
+                is DailyGkFetchResult.Failure -> {
+                    _uiState.update {
+                        it.copy(
+                            dailyGkLoading = false,
+                            dailyGkStatusText = "",
+                            dailyGkError = if (manual) res.message else null
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun toggleDailyGkBookmark(dateKey: String, articleId: String) {
+        val updated = _uiState.value.dailyGkArchives.map { day ->
+            if (day.dateKey != dateKey) day
+            else day.copy(
+                articles = day.articles.map { a ->
+                    if (a.id == articleId) a.copy(isBookmarked = !a.isBookmarked) else a
+                }
+            )
+        }
+        _uiState.update { it.copy(dailyGkArchives = updated) }
+        viewModelScope.launch(Dispatchers.IO) { storage.saveDailyGkArchive(updated) }
+    }
+
+    fun startDailyGkQuiz(dateKey: String) {
+        val day = _uiState.value.dailyGkArchives.firstOrNull { it.dateKey == dateKey } ?: return
+        if (day.quizQuestions.isEmpty()) {
+            val isBn = _uiState.value.language.isBangla
+            notifyMessage(
+                if (isBn) "এই তারিখের কোনো কুইজ নেই।" else "No quiz available for this date."
+            )
+            return
+        }
+        val mcqs = day.quizQuestions.map { it.toMcqQuestion(ExamTrack.BCS_PRELIM) }
+        val instances = mcqs.map { q ->
+            val order = q.optionsEn.indices.toList().shuffled()
+            ExamQuestionInstance(question = q, optionOrder = order)
+        }
+        val mins = (mcqs.size * 1).coerceIn(5, 20)
+        val cfg = ExamConfig(
+            track = ExamTrack.BCS_PRELIM,
+            mode = ExamMode.MULTI_ACT,
+            selectedActIds = setOf("bcs_bd_affairs", "bcs_intl_affairs"),
+            questionCount = mcqs.size,
+            timerMinutes = mins,
+            noTimer = false,
+            negativeMarking = true,
+            negativePenalty = 0.25
+        )
+        val session = ActiveExamSession(
+            sessionId = UUID.randomUUID().toString(),
+            titleEn = "Daily GK Quiz ($dateKey)",
+            titleBn = "দৈনিক GK কুইজ ($dateKey)",
+            config = cfg,
+            questions = instances,
+            currentIndex = 0,
+            remainingSeconds = mins * 60,
+            elapsedSeconds = 0
+        )
+        _uiState.update {
+            it.copy(
+                activeSession = session,
+                activeScreen = ActiveScreen.EXAM_RUN,
+                showSubmitConfirm = false,
+                showNavigator = false
+            )
+        }
+        startTimer(noTimer = false)
+    }
+
+    fun addDailyGkQuizToBanks(dateKey: String) {
+        val state = _uiState.value
+        val isBn = state.language.isBangla
+        val day = state.dailyGkArchives.firstOrNull { it.dateKey == dateKey } ?: return
+        if (day.quizQuestions.isEmpty()) return
+
+        viewModelScope.launch {
+            val bcsConverted = day.quizQuestions.map { it.toMcqQuestion(ExamTrack.BCS_PRELIM) }
+            val bankConverted = day.quizQuestions.map { it.toMcqQuestion(ExamTrack.BANK_JOB) }
+
+            val uniqueBcs = QuestionDeduplicator.filterUnique(
+                candidates = bcsConverted,
+                existingQuestions = state.bcsQuestions,
+                seenFingerprints = emptySet()
+            )
+            val uniqueBank = QuestionDeduplicator.filterUnique(
+                candidates = bankConverted,
+                existingQuestions = state.bankQuestions,
+                seenFingerprints = emptySet()
+            )
+
+            if (uniqueBcs.isNotEmpty()) {
+                val existingBcsCustom = state.bcsQuestions.filter { it.isCustom }
+                val mergedBcsCustom = mergeUniqueById(existingBcsCustom, uniqueBcs)
+                withContext(Dispatchers.IO) { storage.saveBcsQuestions(mergedBcsCustom) }
+                val mergedAllBcs = mergeUniqueById(BcsSeedQuestions.questions, mergedBcsCustom)
+                _uiState.update { it.copy(bcsQuestions = mergedAllBcs) }
+            }
+            if (uniqueBank.isNotEmpty()) {
+                persistBankQuestions(uniqueBank, announce = false)
+            }
+
+            val updatedArchives = _uiState.value.dailyGkArchives.map {
+                if (it.dateKey == dateKey) it.copy(quizAddedToBank = true) else it
+            }
+            withContext(Dispatchers.IO) { storage.saveDailyGkArchive(updatedArchives) }
+
+            _uiState.update {
+                it.copy(
+                    dailyGkArchives = updatedArchives,
+                    statusMessage = if (uniqueBcs.isNotEmpty() || uniqueBank.isNotEmpty()) {
+                        if (isBn) {
+                            "BCS-এ ${uniqueBcs.size}টি ও Bank প্রশ্নব্যাংকে ${uniqueBank.size}টি নতুন GK MCQ যুক্ত হয়েছে!"
+                        } else {
+                            "Added ${uniqueBcs.size} to BCS & ${uniqueBank.size} to Bank Question Bank!"
+                        }
+                    } else {
+                        if (isBn) {
+                            "এই কুইজের সব প্রশ্ন ইতিমধ্যেই BCS/Bank প্রশ্নব্যাংকে রয়েছে।"
+                        } else {
+                            "All questions from this quiz are already in your BCS/Bank banks."
+                        }
+                    }
+                )
             }
         }
     }

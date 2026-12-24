@@ -19,6 +19,7 @@ enum class ActiveScreen {
     TABS,
     MORE_JOBS,
     LAW_AI,
+    DAILY_GK,
     EXAM_RUN,
     EXAM_RESULT
 }
