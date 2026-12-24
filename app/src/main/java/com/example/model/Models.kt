@@ -18,6 +18,7 @@ enum class AppTab {
 enum class ActiveScreen {
     TABS,
     MORE_JOBS,
+    LAW_AI,
     EXAM_RUN,
     EXAM_RESULT
 }

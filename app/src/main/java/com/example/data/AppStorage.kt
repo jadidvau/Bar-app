@@ -11,6 +11,11 @@ import com.example.model.ExamAttempt
 import com.example.model.ExamMode
 import com.example.model.ExamTrack
 import com.example.model.LawAct
+import com.example.model.LawActRef
+import com.example.model.LawAiAnswer
+import com.example.model.LawAiEntry
+import com.example.model.LawCaseRef
+import com.example.model.LawGroundingSource
 import com.example.model.McqQuestion
 import com.example.model.PerformanceMode
 import org.json.JSONArray
@@ -34,6 +39,7 @@ class AppStorage(private val context: Context) {
     private val policeSiSeenIdsFile = File(context.filesDir, "police_si_seen_ids.txt")
     private val policeSiSeenFpsFile = File(context.filesDir, "police_si_seen_fps.txt")
     private val customJobTracksFile = File(context.filesDir, "custom_job_tracks.json")
+    private val lawAiHistoryFile = File(context.filesDir, "law_ai_history.json")
     private val lastPdfTextFile = File(context.filesDir, "last_pdf_text.txt")
 
     fun loadDarkMode(): Boolean = prefs.getBoolean("dark_mode", false)
@@ -639,4 +645,135 @@ class AppStorage(private val context: Context) {
 
     private fun jsonArrayToInts(arr: JSONArray): List<Int> =
         (0 until arr.length()).map { arr.optInt(it, it) }
+
+    fun loadLawAiHistory(): List<LawAiEntry> = runCatching {
+        if (!lawAiHistoryFile.exists()) return emptyList()
+        val arr = JSONArray(lawAiHistoryFile.readText(Charsets.UTF_8))
+        val out = mutableListOf<LawAiEntry>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val ansObj = o.optJSONObject("answer") ?: continue
+            val translatedObj = o.optJSONObject("translatedAnswer")
+            out.add(
+                LawAiEntry(
+                    id = o.optString("id", "lawai_$i"),
+                    query = o.optString("query", ""),
+                    timestampMillis = o.optLong("timestampMillis", 0L),
+                    isBangla = o.optBoolean("isBangla", false),
+                    answer = parseLawAiAnswer(ansObj),
+                    translatedAnswer = translatedObj?.let { parseLawAiAnswer(it) },
+                    showingTranslated = o.optBoolean("showingTranslated", false),
+                    isBookmarked = o.optBoolean("isBookmarked", false),
+                    generatedMcqsCount = o.optInt("generatedMcqsCount", 0)
+                )
+            )
+        }
+        out.sortedByDescending { it.timestampMillis }
+    }.getOrDefault(emptyList())
+
+    fun saveLawAiHistory(entries: List<LawAiEntry>) {
+        runCatching {
+            val arr = JSONArray()
+            entries.take(200).forEach { e ->
+                arr.put(JSONObject().apply {
+                    put("id", e.id)
+                    put("query", e.query)
+                    put("timestampMillis", e.timestampMillis)
+                    put("isBangla", e.isBangla)
+                    put("answer", serializeLawAiAnswer(e.answer))
+                    e.translatedAnswer?.let { put("translatedAnswer", serializeLawAiAnswer(it)) }
+                    put("showingTranslated", e.showingTranslated)
+                    put("isBookmarked", e.isBookmarked)
+                    put("generatedMcqsCount", e.generatedMcqsCount)
+                })
+            }
+            lawAiHistoryFile.writeText(arr.toString(), Charsets.UTF_8)
+        }
+    }
+
+    private fun serializeLawAiAnswer(a: LawAiAnswer): JSONObject = JSONObject().apply {
+        put("directAnswer", a.directAnswer)
+        put("isBangla", a.isBangla)
+        put("modelUsed", a.modelUsed)
+        put("usedGrounding", a.usedGrounding)
+        put("examTip", a.examTip)
+        put("crossReferences", JSONArray(a.crossReferences))
+        put("relevantActs", JSONArray().apply {
+            a.relevantActs.forEach {
+                put(JSONObject().apply {
+                    put("actName", it.actName)
+                    put("year", it.year)
+                    put("section", it.section)
+                    put("rule", it.rule)
+                })
+            }
+        })
+        put("caseLaws", JSONArray().apply {
+            a.caseLaws.forEach {
+                put(JSONObject().apply {
+                    put("caseName", it.caseName)
+                    put("court", it.court)
+                    put("citation", it.citation)
+                    put("ratio", it.ratio)
+                })
+            }
+        })
+        put("groundingSources", JSONArray().apply {
+            a.groundingSources.forEach {
+                put(JSONObject().apply {
+                    put("title", it.title)
+                    put("url", it.url)
+                })
+            }
+        })
+    }
+
+    private fun parseLawAiAnswer(o: JSONObject): LawAiAnswer {
+        val acts = mutableListOf<LawActRef>()
+        val actsArr = o.optJSONArray("relevantActs") ?: JSONArray()
+        for (i in 0 until actsArr.length()) {
+            val a = actsArr.optJSONObject(i) ?: continue
+            acts.add(
+                LawActRef(
+                    actName = a.optString("actName", ""),
+                    year = a.optString("year", ""),
+                    section = a.optString("section", ""),
+                    rule = a.optString("rule", "")
+                )
+            )
+        }
+        val cases = mutableListOf<LawCaseRef>()
+        val casesArr = o.optJSONArray("caseLaws") ?: JSONArray()
+        for (i in 0 until casesArr.length()) {
+            val c = casesArr.optJSONObject(i) ?: continue
+            cases.add(
+                LawCaseRef(
+                    caseName = c.optString("caseName", ""),
+                    court = c.optString("court", ""),
+                    citation = c.optString("citation", ""),
+                    ratio = c.optString("ratio", "")
+                )
+            )
+        }
+        val sources = mutableListOf<LawGroundingSource>()
+        val srcArr = o.optJSONArray("groundingSources") ?: JSONArray()
+        for (i in 0 until srcArr.length()) {
+            val s = srcArr.optJSONObject(i) ?: continue
+            val url = s.optString("url", "")
+            if (url.isNotBlank()) {
+                sources.add(LawGroundingSource(title = s.optString("title", url), url = url))
+            }
+        }
+        return LawAiAnswer(
+            directAnswer = o.optString("directAnswer", ""),
+            relevantActs = acts,
+            caseLaws = cases,
+            crossReferences = o.optJSONArray("crossReferences")?.let { jsonArrayToStrings(it) } ?: emptyList(),
+            examTip = o.optString("examTip", ""),
+            groundingSources = sources,
+            isBangla = o.optBoolean("isBangla", false),
+            modelUsed = o.optString("modelUsed", ""),
+            usedGrounding = o.optBoolean("usedGrounding", false)
+        )
+    }
 }

@@ -15,6 +15,8 @@ import com.example.data.CloudSyncResult
 import com.example.data.CloudSyncService
 import com.example.data.ExplainResult
 import com.example.data.GeminiMcqGenerator
+import com.example.data.LawAiResult
+import com.example.data.LawAiService
 import com.example.data.PdfExtractResult
 import com.example.data.PdfExtractor
 import com.example.data.QuestionBank
@@ -42,11 +44,14 @@ import com.example.model.ExamMode
 import com.example.model.ExamQuestionInstance
 import com.example.model.ExamTrack
 import com.example.model.LawAct
+import com.example.model.LawAiEntry
+import com.example.model.LawAiFilter
 import com.example.model.McqQuestion
 import com.example.model.ParsedMcqDraft
 import com.example.model.PerformanceMode
 import com.example.model.ResultFilter
 import com.example.model.ShortagePrompt
+import com.example.model.containsBanglaScript
 import com.example.model.isBoilerplateExplanation
 import com.example.model.sanitizeSourceLabel
 import kotlinx.coroutines.Dispatchers
@@ -143,7 +148,17 @@ data class PrepUiState(
     val statusMessage: String? = null,
     val availableUpdate: AppUpdateInfo? = null,
     val checkingForUpdate: Boolean = false,
-    val updateStatusMessage: String? = null
+    val updateStatusMessage: String? = null,
+    // BD Law AI Legal Research & Q&A
+    val lawAiEntries: List<LawAiEntry> = emptyList(),
+    val lawAiLoading: Boolean = false,
+    val lawAiStatusText: String = "",
+    val lawAiError: String? = null,
+    val lawAiMissingKey: Boolean = false,
+    val lawAiTranslatingIds: Set<String> = emptySet(),
+    val lawAiGeneratingMcqIds: Set<String> = emptySet(),
+    val lawAiSearchQuery: String = "",
+    val lawAiFilter: LawAiFilter = LawAiFilter.ALL
 ) {
     val customQuestionCount: Int get() = allQuestions.count { it.isCustom }
     val bcsSyncedQuestionCount: Int get() = bcsQuestions.count { it.isCustom }
@@ -290,7 +305,8 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
                     jobSaved = storage.loadCustomJobQuestions(activeJobId, activeJob),
                     jobSeen = storage.loadCustomJobSeenQuestions(activeJobId),
                     jobSeenFps = storage.loadCustomJobSeenFingerprints(activeJobId),
-                    jobHist = storage.loadCustomJobHistory(activeJobId)
+                    jobHist = storage.loadCustomJobHistory(activeJobId),
+                    lawAiHistory = storage.loadLawAiHistory()
                 )
             }
 
@@ -330,7 +346,8 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
                     cloudSync = it.cloudSync.copy(
                         totalSynced = snapshot.bcsSaved.size,
                         lastSyncedAtMillis = snapshot.bcsLastSync
-                    )
+                    ),
+                    lawAiEntries = snapshot.lawAiHistory
                 )
             }
 
@@ -366,7 +383,8 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
         val jobSaved: List<McqQuestion>,
         val jobSeen: Set<String>,
         val jobSeenFps: Set<String>,
-        val jobHist: List<ExamAttempt>
+        val jobHist: List<ExamAttempt>,
+        val lawAiHistory: List<LawAiEntry>
     )
 
     private fun mergeUniqueById(base: List<McqQuestion>, extra: List<McqQuestion>): List<McqQuestion> {
@@ -2935,6 +2953,266 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
             else -> addCustomQuestions(converted)
         }
         _uiState.update { it.copy(pdfDrafts = it.pdfDrafts.filterNot { d -> d.selected }) }
+    }
+
+    // ---- BD Law AI (বাংলাদেশ আইন সহায়ক) ----
+
+    fun openLawAi() {
+        _uiState.update {
+            it.copy(
+                activeScreen = ActiveScreen.LAW_AI,
+                lawAiError = null,
+                lawAiMissingKey = false
+            )
+        }
+    }
+
+    fun setLawAiSearchQuery(query: String) {
+        _uiState.update { it.copy(lawAiSearchQuery = query) }
+    }
+
+    fun setLawAiFilter(filter: LawAiFilter) {
+        _uiState.update { it.copy(lawAiFilter = filter) }
+    }
+
+    fun clearLawAiError() {
+        _uiState.update { it.copy(lawAiError = null, lawAiMissingKey = false) }
+    }
+
+    fun notifyMessage(msg: String) {
+        _uiState.update { it.copy(statusMessage = msg) }
+    }
+
+    fun askLawAi(rawQuery: String) {
+        val query = rawQuery.trim()
+        if (query.isEmpty() || _uiState.value.lawAiLoading) return
+        val isBnQuery = query.containsBanglaScript()
+        val apiKey = _uiState.value.geminiApiKey
+        val model = _uiState.value.geminiModel
+
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    lawAiLoading = true,
+                    lawAiError = null,
+                    lawAiMissingKey = false,
+                    lawAiFilter = LawAiFilter.ALL,
+                    lawAiStatusText = if (isBnQuery) {
+                        "বাংলাদেশের আইন ও মামলার নজির খোঁজা হচ্ছে..."
+                    } else {
+                        "Searching Bangladesh laws & case precedents..."
+                    }
+                )
+            }
+            val result = LawAiService.askLegalQuestion(
+                apiKey = apiKey,
+                selectedModel = model,
+                query = query,
+                onStatusUpdate = { status ->
+                    _uiState.update { it.copy(lawAiStatusText = status) }
+                }
+            )
+            when (result) {
+                is LawAiResult.Success -> {
+                    val entry = LawAiEntry(
+                        id = "law_${UUID.randomUUID().toString().take(10)}",
+                        query = query,
+                        timestampMillis = System.currentTimeMillis(),
+                        isBangla = isBnQuery,
+                        answer = result.answer
+                    )
+                    val updated = listOf(entry) + _uiState.value.lawAiEntries
+                    withContext(Dispatchers.IO) { storage.saveLawAiHistory(updated) }
+                    _uiState.update {
+                        it.copy(
+                            lawAiEntries = updated,
+                            lawAiLoading = false,
+                            lawAiStatusText = "",
+                            lawAiError = null
+                        )
+                    }
+                }
+                is LawAiResult.Error -> {
+                    _uiState.update {
+                        it.copy(
+                            lawAiLoading = false,
+                            lawAiStatusText = "",
+                            lawAiError = result.message,
+                            lawAiMissingKey = result.isMissingKey
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun translateLawAiEntry(entryId: String) {
+        val current = _uiState.value.lawAiEntries.firstOrNull { it.id == entryId } ?: return
+        // If already translated once, toggle instantly offline!
+        if (current.translatedAnswer != null) {
+            val toggled = _uiState.value.lawAiEntries.map {
+                if (it.id == entryId) it.copy(showingTranslated = !it.showingTranslated) else it
+            }
+            viewModelScope.launch(Dispatchers.IO) { storage.saveLawAiHistory(toggled) }
+            _uiState.update { it.copy(lawAiEntries = toggled) }
+            return
+        }
+        if (entryId in _uiState.value.lawAiTranslatingIds) return
+        val apiKey = _uiState.value.geminiApiKey
+        val model = _uiState.value.geminiModel
+        val targetBangla = !current.answer.isBangla
+
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    lawAiTranslatingIds = it.lawAiTranslatingIds + entryId,
+                    lawAiError = null
+                )
+            }
+            val result = LawAiService.translateAnswer(
+                apiKey = apiKey,
+                selectedModel = model,
+                source = current.answer,
+                targetBangla = targetBangla
+            )
+            when (result) {
+                is LawAiResult.Success -> {
+                    val updated = _uiState.value.lawAiEntries.map {
+                        if (it.id == entryId) {
+                            it.copy(
+                                translatedAnswer = result.answer,
+                                showingTranslated = true
+                            )
+                        } else it
+                    }
+                    withContext(Dispatchers.IO) { storage.saveLawAiHistory(updated) }
+                    _uiState.update {
+                        it.copy(
+                            lawAiEntries = updated,
+                            lawAiTranslatingIds = it.lawAiTranslatingIds - entryId
+                        )
+                    }
+                }
+                is LawAiResult.Error -> {
+                    _uiState.update {
+                        it.copy(
+                            lawAiTranslatingIds = it.lawAiTranslatingIds - entryId,
+                            lawAiError = result.message,
+                            lawAiMissingKey = result.isMissingKey
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun toggleLawAiBookmark(entryId: String) {
+        val isBn = _uiState.value.language.isBangla
+        var nowBookmarked = false
+        val updated = _uiState.value.lawAiEntries.map {
+            if (it.id == entryId) {
+                nowBookmarked = !it.isBookmarked
+                it.copy(isBookmarked = nowBookmarked)
+            } else it
+        }
+        viewModelScope.launch(Dispatchers.IO) { storage.saveLawAiHistory(updated) }
+        _uiState.update {
+            it.copy(
+                lawAiEntries = updated,
+                statusMessage = if (nowBookmarked) {
+                    if (isBn) "বুকমার্কে সংরক্ষিত হয়েছে (অফলাইনে পড়া যাবে)" else "Saved to offline bookmarks!"
+                } else {
+                    if (isBn) "বুকমার্ক থেকে সরানো হয়েছে" else "Removed from bookmarks."
+                }
+            )
+        }
+    }
+
+    fun deleteLawAiEntry(entryId: String) {
+        val updated = _uiState.value.lawAiEntries.filterNot { it.id == entryId }
+        viewModelScope.launch(Dispatchers.IO) { storage.saveLawAiHistory(updated) }
+        _uiState.update { it.copy(lawAiEntries = updated) }
+    }
+
+    fun clearLawAiHistory(bookmarksOnly: Boolean = false) {
+        val updated = if (bookmarksOnly) {
+            _uiState.value.lawAiEntries.filterNot { it.isBookmarked }
+        } else {
+            _uiState.value.lawAiEntries.filter { it.isBookmarked }
+        }
+        viewModelScope.launch(Dispatchers.IO) { storage.saveLawAiHistory(updated) }
+        _uiState.update {
+            it.copy(
+                lawAiEntries = updated,
+                statusMessage = if (bookmarksOnly) {
+                    if (it.language.isBangla) "সব বুকমার্ক মুছে ফেলা হয়েছে" else "Cleared all bookmarks."
+                } else {
+                    if (it.language.isBangla) "অ-বুকমার্ক করা ইতিহাস মুছে ফেলা হয়েছে" else "Cleared non-bookmarked history."
+                }
+            )
+        }
+    }
+
+    fun turnLawAiEntryIntoMcqs(entryId: String) {
+        val entry = _uiState.value.lawAiEntries.firstOrNull { it.id == entryId } ?: return
+        if (entryId in _uiState.value.lawAiGeneratingMcqIds) return
+        val state = _uiState.value
+        val isBn = state.language.isBangla
+
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    lawAiGeneratingMcqIds = it.lawAiGeneratingMcqIds + entryId,
+                    lawAiError = null,
+                    lawAiMissingKey = false
+                )
+            }
+            val result = LawAiService.generateFiveBarCouncilMcqs(
+                apiKey = state.geminiApiKey,
+                selectedModel = state.geminiModel,
+                topicQuery = entry.query,
+                answerContext = entry.activeAnswer,
+                language = if (entry.isBangla) AppLanguage.BN else AppLanguage.EN,
+                existingQuestions = state.allQuestions
+            )
+            when (result) {
+                is AiGenResult.Success -> {
+                    val unique = QuestionDeduplicator.filterUnique(
+                        candidates = result.questions,
+                        existingQuestions = _uiState.value.allQuestions,
+                        seenFingerprints = emptySet()
+                    )
+                    if (unique.isNotEmpty()) {
+                        persistCustomQuestions(unique, announce = false)
+                    }
+                    val updatedEntries = _uiState.value.lawAiEntries.map {
+                        if (it.id == entryId) it.copy(generatedMcqsCount = it.generatedMcqsCount + unique.size) else it
+                    }
+                    withContext(Dispatchers.IO) { storage.saveLawAiHistory(updatedEntries) }
+                    _uiState.update {
+                        it.copy(
+                            lawAiEntries = updatedEntries,
+                            lawAiGeneratingMcqIds = it.lawAiGeneratingMcqIds - entryId,
+                            statusMessage = if (unique.isNotEmpty()) {
+                                if (isBn) "${unique.size}টি নতুন MCQ বার কাউন্সিল প্রশ্নব্যাংকে যুক্ত হয়েছে!"
+                                else "Added ${unique.size} non-repeating MCQs to Bar Council bank!"
+                            } else {
+                                if (isBn) "কোনো নতুন ইউনিক MCQ পাওয়া যায়নি।" else "Generated MCQs already exist in your bank."
+                            }
+                        )
+                    }
+                }
+                is AiGenResult.Error -> {
+                    _uiState.update {
+                        it.copy(
+                            lawAiGeneratingMcqIds = it.lawAiGeneratingMcqIds - entryId,
+                            lawAiError = result.message,
+                            lawAiMissingKey = result.isMissingKey
+                        )
+                    }
+                }
+            }
+        }
     }
 
     override fun onCleared() {

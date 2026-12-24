@@ -174,6 +174,7 @@ fun HomeScreen(
     onAutoAddQuestions: () -> Unit,
     onOpenSettingsForKey: () -> Unit,
     onClearAiError: () -> Unit,
+    onOpenLawAi: () -> Unit = {},
     onSelectAct: (String) -> Unit
 ) {
     val palette = LocalTrackPalette.current
@@ -430,6 +431,111 @@ fun HomeScreen(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2b. Glowing BD Law AI Quick-Access Card
+            item {
+                val lawGold = if (palette.isDark) Color(0xFFE5B85B) else Color(0xFFB37D1E)
+                val lawInteraction = remember { MutableInteractionSource() }
+                val lawPressed by lawInteraction.collectIsPressedAsState()
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = if (palette.isDark) Color(0xFF0E1629) else Color.White,
+                    border = BorderStroke(1.2.dp, lawGold.copy(alpha = if (palette.isDark) 0.52f else 0.42f)),
+                    shadowElevation = if (palette.isDark) 6.dp else 4.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .springBounce(lawPressed, 0.975f)
+                        .clip(RoundedCornerShape(20.dp))
+                        .clickable(
+                            interactionSource = lawInteraction,
+                            indication = androidx.compose.material3.ripple(color = lawGold),
+                            onClick = onOpenLawAi
+                        )
+                        .testTag("home_law_ai_card")
+                ) {
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        ShimmerBox(
+                            baseColor = Color.Transparent,
+                            highlightColor = lawGold.copy(alpha = if (palette.isDark) 0.14f else 0.10f),
+                            durationMs = 2600,
+                            modifier = Modifier.matchParentSize()
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = lawGold.copy(alpha = if (palette.isDark) 0.20f else 0.14f),
+                                border = BorderStroke(1.dp, lawGold.copy(alpha = 0.55f)),
+                                modifier = Modifier.size(46.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AutoAwesome,
+                                        contentDescription = "BD Law AI",
+                                        tint = lawGold,
+                                        modifier = Modifier.size(23.dp)
+                                    )
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = if (strings.isBn) "BD Law AI" else "BD Law AI",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = lawGold.copy(alpha = 0.18f)
+                                    ) {
+                                        Text(
+                                            text = if (strings.isBn) "নতুন" else "NEW",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                            fontWeight = FontWeight.Bold,
+                                            color = lawGold,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = if (strings.isBn) {
+                                        "বাংলাদেশের আইন, ধারা ও নজির খুঁজুন • ৫টি MCQ বানান"
+                                    } else {
+                                        "Research Bangladesh laws, sections & case precedents"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Surface(
+                                shape = CircleShape,
+                                color = lawGold,
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                        contentDescription = "Open BD Law AI",
+                                        tint = Color(0xFF0A1220),
+                                        modifier = Modifier.size(18.dp)
+                                    )
                                 }
                             }
                         }

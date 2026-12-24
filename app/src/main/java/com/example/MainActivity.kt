@@ -48,6 +48,7 @@ import com.example.ui.screens.ExamRunScreen
 import com.example.ui.screens.ExamsConfigScreen
 import com.example.ui.screens.HistoryScreen
 import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.LawAiScreen
 import com.example.ui.screens.MoreJobsHubScreen
 import com.example.ui.screens.PdfImportScreen
 import androidx.compose.animation.AnimatedVisibility
@@ -67,11 +68,17 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.ui.draw.shadow
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -262,6 +269,25 @@ fun BarCouncilApp(viewModel: PrepViewModel) {
                         )
                     }
 
+                    ActiveScreen.LAW_AI -> {
+                        LawAiScreen(
+                            state = state,
+                            strings = strings,
+                            onAskQuery = viewModel::askLawAi,
+                            onTranslateEntry = viewModel::translateLawAiEntry,
+                            onToggleBookmark = viewModel::toggleLawAiBookmark,
+                            onTurnIntoMcqs = viewModel::turnLawAiEntryIntoMcqs,
+                            onDeleteEntry = viewModel::deleteLawAiEntry,
+                            onClearHistory = viewModel::clearLawAiHistory,
+                            onSetSearchQuery = viewModel::setLawAiSearchQuery,
+                            onSetFilter = viewModel::setLawAiFilter,
+                            onOpenSettingsForKey = viewModel::openSettingsForApiKey,
+                            onClearError = viewModel::clearLawAiError,
+                            onNotify = viewModel::notifyMessage,
+                            onBack = viewModel::navigateBackToTabs
+                        )
+                    }
+
                     ActiveScreen.TABS -> {
                         AmbientTrackBackground {
                             Box(modifier = Modifier.fillMaxSize()) {
@@ -313,6 +339,7 @@ fun BarCouncilApp(viewModel: PrepViewModel) {
                                                     onAutoAddQuestions = { viewModel.autoFindAndAddQuestions() },
                                                     onOpenSettingsForKey = viewModel::openSettingsForApiKey,
                                                     onClearAiError = viewModel::clearAiError,
+                                                    onOpenLawAi = viewModel::openLawAi,
                                                     onSelectAct = viewModel::quickOpenActExam
                                                 )
 
@@ -390,6 +417,49 @@ fun BarCouncilApp(viewModel: PrepViewModel) {
                                                     onCheckForUpdates = { viewModel.checkForAppUpdates(manual = true) }
                                                 )
                                             }
+                                        }
+                                    }
+                                }
+
+                                // Floating Sparkle Button for instant BD Law AI access (keeps bottom dock uncluttered)
+                                if (state.currentTab != AppTab.ABOUT) {
+                                    val fabGold = if (state.darkMode) Color(0xFFE5B85B) else Color(0xFFB37D1E)
+                                    Surface(
+                                        shape = RoundedCornerShape(18.dp),
+                                        color = if (state.darkMode) Color(0xF010182B) else Color(0xFA0F2942),
+                                        border = BorderStroke(1.2.dp, fabGold.copy(alpha = 0.78f)),
+                                        modifier = Modifier
+                                            .align(Alignment.BottomEnd)
+                                            .windowInsetsPadding(WindowInsets.navigationBars)
+                                            .padding(end = 16.dp, bottom = 88.dp)
+                                            .shadow(
+                                                elevation = 10.dp,
+                                                shape = RoundedCornerShape(18.dp),
+                                                ambientColor = fabGold.copy(alpha = 0.35f),
+                                                spotColor = fabGold.copy(alpha = 0.35f)
+                                            )
+                                            .height(48.dp)
+                                            .clickable(onClick = viewModel::openLawAi)
+                                            .testTag("floating_law_ai_fab")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 14.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.AutoAwesome,
+                                                contentDescription = "Open BD Law AI",
+                                                tint = fabGold,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Text(
+                                                text = if (strings.isBn) "আইন AI" else "Law AI",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color.White,
+                                                maxLines = 1
+                                            )
                                         }
                                     }
                                 }
