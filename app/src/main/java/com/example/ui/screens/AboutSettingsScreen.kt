@@ -6,6 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
@@ -69,8 +71,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -78,6 +83,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import com.example.R
 import com.example.data.ActsRegistry
 import com.example.data.AppVersion
@@ -125,6 +131,13 @@ fun AboutSettingsScreen(
 ) {
     var pendingResetActId by remember { mutableStateOf<String?>(null) }
     var confirmResetAll by remember { mutableStateOf(false) }
+    var showDeveloperPhotoPreview by remember { mutableStateOf(false) }
+    val appContext = LocalContext.current
+    val hasDeveloperPhoto = remember(appContext) {
+        runCatching {
+            appContext.resources.getDrawable(R.drawable.developer_photo, appContext.theme) != null
+        }.getOrDefault(false)
+    }
     var apiKeyDraft by remember(state.geminiApiKey) { mutableStateOf(state.geminiApiKey) }
     var showApiKey by remember { mutableStateOf(false) }
     val presetModels = GeminiMcqGenerator.PRESET_MODELS
@@ -268,19 +281,44 @@ fun AboutSettingsScreen(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            val goldRing = Color(0xFFE5B85B).copy(alpha = 0.72f)
                             Surface(
                                 shape = CircleShape,
                                 color = palette.heroStart,
-                                border = BorderStroke(1.5.dp, palette.accent.copy(alpha = 0.75f)),
-                                modifier = Modifier.size(56.dp)
+                                border = BorderStroke(2.dp, goldRing),
+                                modifier = Modifier
+                                    .size(56.dp)
+                                    .shadow(
+                                        elevation = 6.dp,
+                                        shape = CircleShape,
+                                        ambientColor = Color(0xFFE5B85B),
+                                        spotColor = Color(0xFFE5B85B)
+                                    )
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        if (hasDeveloperPhoto) showDeveloperPhotoPreview = true
+                                    }
+                                    .testTag("developer_avatar_button")
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
+                                    // Graceful JM initials fallback behind the photo
                                     Text(
                                         text = "JM",
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
                                         color = palette.accent
                                     )
+                                    if (hasDeveloperPhoto) {
+                                        Image(
+                                            painter = painterResource(id = R.drawable.developer_photo),
+                                            contentDescription = stringResource(R.string.content_desc_developer_photo),
+                                            contentScale = ContentScale.Crop,
+                                            alignment = Alignment.TopCenter,
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .clip(CircleShape)
+                                        )
+                                    }
                                 }
                             }
                             Spacer(modifier = Modifier.width(14.dp))
@@ -682,5 +720,100 @@ fun AboutSettingsScreen(
                 }
             }
         )
+    }
+
+    if (showDeveloperPhotoPreview && hasDeveloperPhoto) {
+        Dialog(onDismissRequest = { showDeveloperPhotoPreview = false }) {
+            val goldRing = Color(0xFFE5B85B).copy(alpha = 0.78f)
+            GlassCard(
+                shape = RoundedCornerShape(26.dp),
+                borderColor = goldRing,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 360.dp)
+                    .testTag("developer_photo_preview_dialog")
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(18.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = strings.developerLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.accent,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        IconButton(
+                            onClick = { showDeveloperPhotoPreview = false },
+                            modifier = Modifier.testTag("developer_photo_preview_close")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = strings.cancel,
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = Color.White,
+                        border = BorderStroke(2.dp, goldRing),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(300.dp)
+                            .shadow(
+                                elevation = 10.dp,
+                                shape = RoundedCornerShape(20.dp),
+                                ambientColor = Color(0xFFE5B85B),
+                                spotColor = Color(0xFFE5B85B)
+                            )
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.developer_photo),
+                            contentDescription = stringResource(R.string.content_desc_developer_photo),
+                            contentScale = ContentScale.Crop,
+                            alignment = Alignment.TopCenter,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = strings.developerName,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.School,
+                                contentDescription = null,
+                                tint = palette.accent,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = strings.institutionName,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.accent,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
