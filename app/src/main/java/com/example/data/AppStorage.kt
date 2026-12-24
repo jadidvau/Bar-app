@@ -125,6 +125,66 @@ class AppStorage(private val context: Context) {
         prefs.edit().putString("gemini_model", normalized).apply()
     }
 
+    fun loadAiProvider(): com.example.model.AiProvider =
+        com.example.model.AiProvider.fromId(prefs.getString("ai_provider", com.example.model.AiProvider.GEMINI.id))
+
+    fun saveAiProvider(provider: com.example.model.AiProvider) =
+        prefs.edit().putString("ai_provider", provider.id).apply()
+
+    fun loadGroqApiKey(): String = prefs.getString("groq_api_key", "") ?: ""
+    fun saveGroqApiKey(key: String) = prefs.edit().putString("groq_api_key", key.trim()).apply()
+
+    fun loadGroqModel(): String =
+        prefs.getString("groq_model", com.example.model.AiProvider.GROQ.defaultModel)
+            ?.trim()?.ifBlank { com.example.model.AiProvider.GROQ.defaultModel }
+            ?: com.example.model.AiProvider.GROQ.defaultModel
+
+    fun saveGroqModel(model: String) =
+        prefs.edit().putString("groq_model", model.trim().ifBlank { com.example.model.AiProvider.GROQ.defaultModel }).apply()
+
+    fun loadOpenRouterApiKey(): String = prefs.getString("openrouter_api_key", "") ?: ""
+    fun saveOpenRouterApiKey(key: String) = prefs.edit().putString("openrouter_api_key", key.trim()).apply()
+
+    fun loadOpenRouterModel(): String =
+        prefs.getString("openrouter_model", com.example.model.AiProvider.OPENROUTER.defaultModel)
+            ?.trim()?.ifBlank { com.example.model.AiProvider.OPENROUTER.defaultModel }
+            ?: com.example.model.AiProvider.OPENROUTER.defaultModel
+
+    fun saveOpenRouterModel(model: String) =
+        prefs.edit().putString("openrouter_model", model.trim().ifBlank { com.example.model.AiProvider.OPENROUTER.defaultModel }).apply()
+
+    fun loadDiscoveredGeminiModels(): List<String> = runCatching {
+        val raw = prefs.getString("gemini_discovered_models", "") ?: ""
+        if (raw.isBlank()) return emptyList()
+        val arr = JSONArray(raw)
+        (0 until arr.length()).mapNotNull { arr.optString(it).trim().takeIf { s -> s.isNotBlank() } }
+    }.getOrDefault(emptyList())
+
+    fun loadDiscoveredGeminiAtMillis(): Long = prefs.getLong("gemini_discovered_at_ms", 0L)
+    fun loadDiscoveredGeminiKeyHash(): String = prefs.getString("gemini_discovered_key_hash", "") ?: ""
+
+    fun saveDiscoveredGeminiModels(models: List<String>, keyHash: String, fetchedAtMillis: Long) {
+        prefs.edit()
+            .putString("gemini_discovered_models", JSONArray(models).toString())
+            .putString("gemini_discovered_key_hash", keyHash)
+            .putLong("gemini_discovered_at_ms", fetchedAtMillis)
+            .apply()
+    }
+
+    fun loadAiProviderConfig(): com.example.model.AiProviderConfig =
+        com.example.model.AiProviderConfig(
+            activeProvider = loadAiProvider(),
+            geminiApiKey = loadGeminiApiKey(),
+            geminiModel = loadGeminiModel(),
+            groqApiKey = loadGroqApiKey(),
+            groqModel = loadGroqModel(),
+            openRouterApiKey = loadOpenRouterApiKey(),
+            openRouterModel = loadOpenRouterModel(),
+            discoveredGeminiModels = loadDiscoveredGeminiModels(),
+            discoveredGeminiAtMillis = loadDiscoveredGeminiAtMillis(),
+            discoveredGeminiKeyHash = loadDiscoveredGeminiKeyHash()
+        )
+
     fun loadPerformanceMode(): PerformanceMode =
         PerformanceMode.fromId(prefs.getString("performance_mode", PerformanceMode.AUTO.id))
 

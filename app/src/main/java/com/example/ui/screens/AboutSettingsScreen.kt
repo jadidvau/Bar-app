@@ -87,6 +87,8 @@ import com.example.data.UiStrings
 import com.example.model.AppLanguage
 import com.example.model.ExamTrack
 import com.example.model.PerformanceMode
+import com.example.model.AiProvider
+import com.example.ui.components.AiProviderSettingsCard
 import com.example.ui.components.AppLogo
 import com.example.ui.components.DeveloperFooter
 import com.example.ui.components.GlassCard
@@ -115,7 +117,11 @@ fun AboutSettingsScreen(
     onExportJson: (Uri) -> Unit,
     onResetAct: (String) -> Unit,
     onResetAll: () -> Unit,
-    onCheckForUpdates: () -> Unit = {}
+    onCheckForUpdates: () -> Unit = {},
+    onSelectAiProvider: (AiProvider) -> Unit = {},
+    onSaveProviderKey: (AiProvider, String) -> Unit = { _, _ -> },
+    onSaveProviderModel: (AiProvider, String) -> Unit = { _, _ -> },
+    onTestProviderConnection: (AiProvider, String, String) -> Unit = { _, _, _ -> }
 ) {
     var pendingResetActId by remember { mutableStateOf<String?>(null) }
     var confirmResetAll by remember { mutableStateOf(false) }
@@ -446,333 +452,20 @@ fun AboutSettingsScreen(
                 }
             }
 
-            // Optional Gemini API Key Card (Unlimited AI Mode)
+            // Multi-Provider Free AI Settings Card (Gemini Auto-Discovery + Groq + OpenRouter)
             item {
-                Card(
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, BrassGold.copy(alpha = 0.55f))
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Rounded.Key, contentDescription = null, tint = BrassGold)
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = if (strings.isBn) "Gemini API Key (ঐচ্ছিক)" else "Gemini API Key (Optional)",
-                                    style = MaterialTheme.typography.titleSmall
-                                )
-                            }
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = if (state.hasGeminiKey) CorrectEmerald.copy(alpha = 0.14f)
-                                else MaterialTheme.colorScheme.surfaceVariant
-                            ) {
-                                Text(
-                                    text = if (state.hasGeminiKey) {
-                                        if (strings.isBn) "সক্রিয়" else "Configured"
-                                    } else {
-                                        if (strings.isBn) "সেট নেই" else "Not Set"
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (state.hasGeminiKey) CorrectEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                )
-                            }
-                        }
-                        Text(
-                            text = if (strings.isBn)
-                                "সীমাহীন নতুন AI প্রশ্ন ও Bare Act PDF থেকে MCQ তৈরির জন্য আপনার নিজস্ব Gemini API Key দিন। এটি কেবল আপনার ডিভাইসেই সংরক্ষিত থাকে। অফলাইনে ${state.allQuestions.size}টি প্রশ্ন কোনো Key ছাড়াই কাজ করে।"
-                            else "Add your own Gemini API key to unlock unlimited on-demand MCQs and Bare Act PDF/text generation. Stored privately on this device only. All ${state.allQuestions.size} MCQs work offline without a key.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        OutlinedTextField(
-                            value = apiKeyDraft,
-                            onValueChange = { apiKeyDraft = it },
-                            label = { Text("Gemini API Key") },
-                            placeholder = { Text("AIza...") },
-                            singleLine = true,
-                            visualTransformation = if (showApiKey) VisualTransformation.None else PasswordVisualTransformation(),
-                            trailingIcon = {
-                                IconButton(
-                                    onClick = { showApiKey = !showApiKey },
-                                    modifier = Modifier.testTag("toggle_api_key_visibility_btn")
-                                ) {
-                                    Icon(
-                                        imageVector = if (showApiKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                        contentDescription = if (showApiKey) "Hide API Key" else "Show API Key"
-                                    )
-                                }
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("gemini_api_key_input")
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Button(
-                                onClick = { onSaveApiKey(apiKeyDraft) },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = BrassGold,
-                                    contentColor = LegalNavyDark
-                                ),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
-                                    .testTag("save_api_key_button")
-                            ) {
-                                Text(
-                                    if (strings.isBn) "Key সংরক্ষণ" else "Save Key",
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1
-                                )
-                            }
-                            OutlinedButton(
-                                onClick = { onTestApiKey(apiKeyDraft) },
-                                enabled = !state.apiKeyTesting && (apiKeyDraft.isNotBlank() || state.hasGeminiKey),
-                                border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.65f)),
-                                modifier = Modifier
-                                    .weight(1.15f)
-                                    .height(48.dp)
-                                    .testTag("test_api_key_button")
-                            ) {
-                                if (state.apiKeyTesting) {
-                                    CircularProgressIndicator(
-                                        strokeWidth = 2.dp,
-                                        color = palette.accent,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                } else {
-                                    Icon(
-                                        Icons.Rounded.NetworkCheck,
-                                        contentDescription = null,
-                                        tint = palette.accent,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    if (strings.isBn) "Key টেস্ট করুন" else "Test API Key",
-                                    color = palette.accent,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                        if (state.hasGeminiKey || apiKeyDraft.isNotBlank()) {
-                            OutlinedButton(
-                                onClick = {
-                                    apiKeyDraft = ""
-                                    onClearApiKey()
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(48.dp)
-                                    .testTag("clear_api_key_button")
-                            ) {
-                                Text(if (strings.isBn) "API Key মুছে ফেলুন" else "Clear API Key", maxLines = 1)
-                            }
-                        }
-
-                        state.apiKeyTestMessage?.let { msg ->
-                            val statusColor = when (state.apiKeyTestSuccess) {
-                                true -> CorrectEmerald
-                                false -> WrongCrimson
-                                null -> palette.accent
-                            }
-                            val statusIcon = when (state.apiKeyTestSuccess) {
-                                true -> Icons.Rounded.CheckCircle
-                                false -> Icons.Rounded.ErrorOutline
-                                null -> Icons.Rounded.AutoAwesome
-                            }
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = statusColor.copy(alpha = 0.12f),
-                                border = BorderStroke(1.dp, statusColor.copy(alpha = 0.42f)),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("api_key_test_result")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = statusIcon,
-                                        contentDescription = null,
-                                        tint = statusColor,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Text(
-                                        text = msg,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.Medium,
-                                        color = statusColor
-                                    )
-                                }
-                            }
-                        }
-
-                        HorizontalDivider(
-                            color = MaterialTheme.colorScheme.outlineVariant,
-                            modifier = Modifier.padding(vertical = 4.dp)
-                        )
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    Icons.Rounded.AutoAwesome,
-                                    contentDescription = null,
-                                    tint = palette.accent,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = if (strings.isBn) "AI মডেল (ঐচ্ছিক)" else "AI Model (Optional)",
-                                    style = MaterialTheme.typography.titleSmall
-                                )
-                            }
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = palette.accent.copy(alpha = 0.14f)
-                            ) {
-                                Text(
-                                    text = state.geminiModel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = palette.accent,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                )
-                            }
-                        }
-                        Text(
-                            text = if (strings.isBn)
-                                "অ্যাপ রিবিল্ড না করেই যেকোনো সময় Gemini মডেল পরিবর্তন করুন। ডিফল্ট: ${GeminiMcqGenerator.DEFAULT_MODEL}"
-                            else "Switch Gemini models anytime without rebuilding the app. Default: ${GeminiMcqGenerator.DEFAULT_MODEL}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-
-                        ExposedDropdownMenuBox(
-                            expanded = modelMenuExpanded,
-                            onExpandedChange = { modelMenuExpanded = !modelMenuExpanded }
-                        ) {
-                            val customLabel = if (strings.isBn) "কাস্টম মডেল আইডি..." else "Custom model ID..."
-                            val selectedDisplay = if (useCustomModelInput) customLabel else state.geminiModel
-                            OutlinedTextField(
-                                value = selectedDisplay,
-                                onValueChange = {},
-                                readOnly = true,
-                                label = { Text(if (strings.isBn) "সক্রিয় AI মডেল" else "Active AI Model") },
-                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = modelMenuExpanded) },
-                                colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
-                                modifier = Modifier
-                                    .menuAnchor(MenuAnchorType.PrimaryNotEditable)
-                                    .fillMaxWidth()
-                                    .testTag("gemini_model_dropdown")
-                            )
-                            ExposedDropdownMenu(
-                                expanded = modelMenuExpanded,
-                                onDismissRequest = { modelMenuExpanded = false }
-                            ) {
-                                presetModels.forEach { preset ->
-                                    val label = if (preset == GeminiMcqGenerator.DEFAULT_MODEL) {
-                                        if (strings.isBn) "$preset (ডিফল্ট)" else "$preset (Default)"
-                                    } else {
-                                        preset
-                                    }
-                                    DropdownMenuItem(
-                                        text = { Text(label) },
-                                        onClick = {
-                                            useCustomModelInput = false
-                                            modelMenuExpanded = false
-                                            onSaveGeminiModel(preset)
-                                        },
-                                        modifier = Modifier.testTag("gemini_model_option_$preset")
-                                    )
-                                }
-                                HorizontalDivider()
-                                DropdownMenuItem(
-                                    text = { Text(customLabel) },
-                                    onClick = {
-                                        useCustomModelInput = true
-                                        if (customModelDraft.isBlank()) {
-                                            customModelDraft = state.geminiModel
-                                        }
-                                        modelMenuExpanded = false
-                                    },
-                                    modifier = Modifier.testTag("gemini_model_option_custom")
-                                )
-                            }
-                        }
-
-                        if (useCustomModelInput) {
-                            OutlinedTextField(
-                                value = customModelDraft,
-                                onValueChange = { customModelDraft = it },
-                                label = { Text(if (strings.isBn) "কাস্টম মডেল নাম" else "Custom Model ID") },
-                                placeholder = { Text(GeminiMcqGenerator.DEFAULT_MODEL) },
-                                singleLine = true,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("gemini_custom_model_input")
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Button(
-                                    onClick = {
-                                        val cleaned = GeminiMcqGenerator.normalizeModelId(customModelDraft)
-                                        customModelDraft = cleaned
-                                        onSaveGeminiModel(cleaned)
-                                    },
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = BrassGold,
-                                        contentColor = LegalNavyDark
-                                    ),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(48.dp)
-                                        .testTag("save_custom_model_button")
-                                ) {
-                                    Text(
-                                        if (strings.isBn) "মডেল সংরক্ষণ করুন" else "Save Model",
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                                OutlinedButton(
-                                    onClick = {
-                                        useCustomModelInput = false
-                                        customModelDraft = ""
-                                        onSaveGeminiModel(GeminiMcqGenerator.DEFAULT_MODEL)
-                                    },
-                                    modifier = Modifier
-                                        .height(48.dp)
-                                        .testTag("reset_default_model_button")
-                                ) {
-                                    Text(if (strings.isBn) "ডিফল্ট" else "Reset")
-                                }
-                            }
-                        }
-                    }
-                }
+                AiProviderSettingsCard(
+                    config = state.aiProviderConfig,
+                    isBn = strings.isBn,
+                    offlineQuestionCount = state.allQuestions.size,
+                    testing = state.apiKeyTesting,
+                    testMessage = state.apiKeyTestMessage,
+                    testSuccess = state.apiKeyTestSuccess,
+                    onSelectProvider = onSelectAiProvider,
+                    onSaveKey = onSaveProviderKey,
+                    onSaveModel = onSaveProviderModel,
+                    onTestConnection = onTestProviderConnection
+                )
             }
 
             // JSON Import / Export Tools

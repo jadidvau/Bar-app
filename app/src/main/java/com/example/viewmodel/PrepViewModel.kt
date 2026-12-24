@@ -6,6 +6,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.ActsRegistry
 import com.example.data.AiGenResult
+import com.example.data.AiProviderRouter
+import com.example.data.AiRawResult
 import com.example.data.ApiKeyTestResult
 import com.example.data.AppStorage
 import com.example.data.AppUpdateInfo
@@ -31,6 +33,8 @@ import com.example.data.police_si.PoliceSiRegistry
 import com.example.data.questions.BcsSeedQuestions
 import com.example.model.ActiveExamSession
 import com.example.model.ActiveScreen
+import com.example.model.AiProvider
+import com.example.model.AiProviderConfig
 import com.example.model.AppLanguage
 import com.example.model.AppTab
 import com.example.model.AttemptQuestionRecord
@@ -129,6 +133,7 @@ data class PrepUiState(
     val pdfTargetBankCategory: String = BankCategory.COMBINED_BANK.id,
     val geminiApiKey: String = "",
     val geminiModel: String = GeminiMcqGenerator.DEFAULT_MODEL,
+    val aiProviderConfig: AiProviderConfig = AiProviderConfig(),
     val apiKeyTesting: Boolean = false,
     val apiKeyTestMessage: String? = null,
     val apiKeyTestSuccess: Boolean? = null,
@@ -164,7 +169,8 @@ data class PrepUiState(
     val bcsSyncedQuestionCount: Int get() = bcsQuestions.count { it.isCustom }
     val bankCustomQuestionCount: Int get() = bankQuestions.count { it.isCustom }
     val policeSiCustomQuestionCount: Int get() = policeSiQuestions.count { it.isCustom }
-    val hasGeminiKey: Boolean get() = geminiApiKey.isNotBlank()
+    val hasGeminiKey: Boolean get() = aiProviderConfig.hasAnyKey
+    val hasAnyAiKey: Boolean get() = aiProviderConfig.hasAnyKey
     val activeCustomJobTrack: CustomJobTrack
         get() = customJobTracks.firstOrNull { it.id == activeCustomJobId }
             ?: MoreJobsRegistry.templateTracks.first()
@@ -269,13 +275,28 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
     val uiState: StateFlow<PrepUiState> = _uiState.asStateFlow()
 
     init {
+        AiProviderRouter.onGeminiModelsDiscovered = { disc ->
+            storage.saveDiscoveredGeminiModels(disc.models, disc.keyHash, disc.fetchedAtMillis)
+            _uiState.update { st ->
+                st.copy(
+                    aiProviderConfig = st.aiProviderConfig.copy(
+                        discoveredGeminiModels = disc.models,
+                        discoveredGeminiKeyHash = disc.keyHash,
+                        discoveredGeminiAtMillis = disc.fetchedAtMillis
+                    )
+                )
+            }
+        }
+        GeminiMcqGenerator.activeConfigProvider = { _uiState.value.aiProviderConfig }
+
         viewModelScope.launch {
             val dark = storage.loadDarkMode()
             val lang = storage.loadLanguage()
             val seen = storage.loadSeenQuestions()
             val seenFps = storage.loadSeenFingerprints()
-            val apiKey = storage.loadGeminiApiKey()
-            val model = storage.loadGeminiModel()
+            val providerCfg = storage.loadAiProviderConfig()
+            val apiKey = providerCfg.geminiApiKey
+            val model = providerCfg.geminiModel
             val perfMode = storage.loadPerformanceMode()
             val snapshot = withContext(Dispatchers.IO) {
                 val userJobs = storage.loadCustomJobTracks()
@@ -321,6 +342,7 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
                     seenFingerprints = seenFps,
                     geminiApiKey = apiKey,
                     geminiModel = model,
+                    aiProviderConfig = providerCfg,
                     performanceMode = perfMode,
                     allQuestions = QuestionBank.builtInQuestions + snapshot.custom,
                     history = snapshot.history,
@@ -502,41 +524,95 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun saveGeminiApiKey(key: String) {
-        val trimmed = key.trim()
-        storage.saveGeminiApiKey(trimmed)
+    fun selectAiProvider(provider: AiProvider) {
+        storage.saveAiProvider(provider)
         _uiState.update {
             it.copy(
-                geminiApiKey = trimmed,
+                aiProviderConfig = it.aiProviderConfig.copy(activeProvider = provider),
+                apiKeyTestMessage = null,
+                apiKeyTestSuccess = null,
+                aiErrorMessage = null,
+                autoAddError = null,
+                lawAiError = null
+            )
+        }
+    }
+
+    fun saveProviderApiKey(provider: AiProvider, key: String) {
+        val trimmed = key.trim()
+        when (provider) {
+            AiProvider.GEMINI -> storage.saveGeminiApiKey(trimmed)
+            AiProvider.GROQ -> storage.saveGroqApiKey(trimmed)
+            AiProvider.OPENROUTER -> storage.saveOpenRouterApiKey(trimmed)
+        }
+        _uiState.update {
+            val updatedCfg = when (provider) {
+                AiProvider.GEMINI -> it.aiProviderConfig.copy(geminiApiKey = trimmed)
+                AiProvider.GROQ -> it.aiProviderConfig.copy(groqApiKey = trimmed)
+                AiProvider.OPENROUTER -> it.aiProviderConfig.copy(openRouterApiKey = trimmed)
+            }
+            it.copy(
+                geminiApiKey = if (provider == AiProvider.GEMINI) trimmed else it.geminiApiKey,
+                aiProviderConfig = updatedCfg,
                 aiErrorMessage = null,
                 aiMissingKeyPrompt = false,
                 autoAddError = null,
                 autoAddMissingKey = false,
+                lawAiError = null,
+                lawAiMissingKey = false,
                 statusMessage = if (it.language.isBangla) {
-                    if (trimmed.isNotEmpty()) "Gemini API Key ডিভাইসে সংরক্ষিত হয়েছে।"
-                    else "Gemini API Key মুছে ফেলা হয়েছে।"
+                    if (trimmed.isNotEmpty()) "${provider.shortEn} API Key ডিভাইসে সংরক্ষিত হয়েছে।"
+                    else "${provider.shortEn} API Key মুছে ফেলা হয়েছে।"
                 } else {
-                    if (trimmed.isNotEmpty()) "Gemini API key saved locally on this device."
-                    else "Gemini API key removed."
+                    if (trimmed.isNotEmpty()) "${provider.shortEn} API key saved locally on this device."
+                    else "${provider.shortEn} API key removed."
                 }
             )
         }
     }
 
-    fun clearGeminiApiKey() = saveGeminiApiKey("")
+    fun saveProviderModel(provider: AiProvider, model: String) {
+        val normalized = AiProviderRouter.normalizeModelId(model, provider)
+        when (provider) {
+            AiProvider.GEMINI -> storage.saveGeminiModel(normalized)
+            AiProvider.GROQ -> storage.saveGroqModel(normalized)
+            AiProvider.OPENROUTER -> storage.saveOpenRouterModel(normalized)
+        }
+        _uiState.update {
+            val updatedCfg = when (provider) {
+                AiProvider.GEMINI -> it.aiProviderConfig.copy(geminiModel = normalized)
+                AiProvider.GROQ -> it.aiProviderConfig.copy(groqModel = normalized)
+                AiProvider.OPENROUTER -> it.aiProviderConfig.copy(openRouterModel = normalized)
+            }
+            it.copy(
+                geminiModel = if (provider == AiProvider.GEMINI) normalized else it.geminiModel,
+                aiProviderConfig = updatedCfg,
+                aiErrorMessage = null,
+                autoAddError = null,
+                lawAiError = null,
+                statusMessage = if (it.language.isBangla) {
+                    "${provider.shortEn} মডেল সেট করা হয়েছে: $normalized"
+                } else {
+                    "${provider.shortEn} model set to: $normalized"
+                }
+            )
+        }
+    }
 
-    fun testGeminiApiKey(draftKey: String) {
+    fun testActiveProviderConnection(provider: AiProvider, draftKey: String, draftModel: String) {
         val state = _uiState.value
-        val keyToTest = draftKey.trim().ifBlank { state.geminiApiKey.trim() }
+        val cfg = state.aiProviderConfig
+        val keyToTest = draftKey.trim().ifBlank { cfg.keyFor(provider) }
+        val modelToTest = draftModel.trim().ifBlank { cfg.modelFor(provider) }
         if (keyToTest.isEmpty()) {
             _uiState.update {
                 it.copy(
                     apiKeyTesting = false,
                     apiKeyTestSuccess = false,
                     apiKeyTestMessage = if (it.language.isBangla) {
-                        "প্রথমে একটি Gemini API Key লিখুন।"
+                        "প্রথমে একটি ${provider.shortEn} API Key লিখুন।"
                     } else {
-                        "Enter a Gemini API key first."
+                        "Enter a ${provider.shortEn} API key first."
                     }
                 )
             }
@@ -548,34 +624,38 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
                     apiKeyTesting = true,
                     apiKeyTestSuccess = null,
                     apiKeyTestMessage = if (it.language.isBangla) {
-                        "API Key পরীক্ষা করা হচ্ছে..."
+                        "${provider.shortEn} সংযোগ পরীক্ষা করা হচ্ছে..."
                     } else {
-                        "Testing API key with ${state.geminiModel}..."
+                        "Testing ${provider.shortEn} connection..."
                     }
                 )
             }
-            val result = GeminiMcqGenerator.testApiKey(
+            val result = AiProviderRouter.testConnection(
+                provider = provider,
                 apiKey = keyToTest,
-                selectedModel = state.geminiModel,
-                onModelSwitch = { msg ->
+                model = modelToTest,
+                cachedGeminiModels = cfg.discoveredGeminiModels,
+                cachedGeminiAtMillis = cfg.discoveredGeminiAtMillis,
+                cachedGeminiKeyHash = cfg.discoveredGeminiKeyHash,
+                onStatusUpdate = { msg ->
                     _uiState.update { it.copy(apiKeyTestMessage = msg) }
                 }
             )
             when (result) {
-                is ApiKeyTestResult.Success -> {
+                is AiRawResult.Ok -> {
                     _uiState.update {
                         it.copy(
                             apiKeyTesting = false,
                             apiKeyTestSuccess = true,
                             apiKeyTestMessage = if (it.language.isBangla) {
-                                "সফল! মডেল সাড়া দিয়েছে: ${result.modelUsed}"
+                                "সংযুক্ত! ${result.provider.shortEn} • ${result.modelUsed}"
                             } else {
-                                "Verified! Responded using ${result.modelUsed}"
+                                "Connected: ${result.provider.labelEn} (${result.modelUsed})"
                             }
                         )
                     }
                 }
-                is ApiKeyTestResult.Error -> {
+                is AiRawResult.Fail -> {
                     _uiState.update {
                         it.copy(
                             apiKeyTesting = false,
@@ -588,22 +668,14 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun saveGeminiModel(model: String) {
-        val normalized = GeminiMcqGenerator.normalizeModelId(model)
-        storage.saveGeminiModel(normalized)
-        _uiState.update {
-            it.copy(
-                geminiModel = normalized,
-                aiErrorMessage = null,
-                autoAddError = null,
-                statusMessage = if (it.language.isBangla) {
-                    "AI মডেল সেট করা হয়েছে: $normalized"
-                } else {
-                    "AI model set to: $normalized"
-                }
-            )
-        }
-    }
+    fun saveGeminiApiKey(key: String) = saveProviderApiKey(AiProvider.GEMINI, key)
+
+    fun clearGeminiApiKey() = saveProviderApiKey(AiProvider.GEMINI, "")
+
+    fun testGeminiApiKey(draftKey: String) =
+        testActiveProviderConnection(AiProvider.GEMINI, draftKey, _uiState.value.geminiModel)
+
+    fun saveGeminiModel(model: String) = saveProviderModel(AiProvider.GEMINI, model)
 
     fun setPerformanceMode(mode: PerformanceMode) {
         storage.savePerformanceMode(mode)

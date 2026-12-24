@@ -200,9 +200,9 @@ fun LawAiScreen(
                         )
                         Text(
                             text = if (isBn) {
-                                "বাংলাদেশ আইন ও নজির গবেষণা • ${state.geminiModel}"
+                                "বাংলাদেশ আইন ও নজির গবেষণা • ${state.aiProviderConfig.activeBadgeLabel()}"
                             } else {
-                                "Bangladesh Legal Research • ${state.geminiModel}"
+                                "Bangladesh Legal Research • ${state.aiProviderConfig.activeBadgeLabel()}"
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = gold,

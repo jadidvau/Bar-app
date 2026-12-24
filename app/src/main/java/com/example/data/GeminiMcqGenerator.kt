@@ -2,6 +2,8 @@ package com.example.data
 
 import com.example.data.bank.BankRegistry
 import com.example.data.police_si.PoliceSiRegistry
+import com.example.model.AiProvider
+import com.example.model.AiProviderConfig
 import com.example.model.AppLanguage
 import com.example.model.BankCategory
 import com.example.model.CustomJobTrack
@@ -41,120 +43,23 @@ private sealed class RawGeminiResponse {
 }
 
 object GeminiMcqGenerator {
-    const val DEFAULT_MODEL = "gemini-3.5-flash-lite"
-    val PRESET_MODELS = listOf(
-        "gemini-3.5-flash-lite",
-        "gemini-3.5-flash",
-        "gemini-3.5-pro"
-    )
+    const val DEFAULT_MODEL = "auto"
+    val PRESET_MODELS = AiProvider.GEMINI.presetModels
 
-    fun normalizeModelId(raw: String): String {
-        val cleaned = raw.trim().removePrefix("models/").trim()
-        return cleaned.ifBlank { DEFAULT_MODEL }
-    }
+    @Volatile
+    var activeConfigProvider: (() -> AiProviderConfig)? = null
 
-    fun buildFallbackChain(selectedModel: String): List<String> =
-        listOf(
-            normalizeModelId(selectedModel),
-            "gemini-3.5-flash-lite",
-            "gemini-3.5-flash",
-            "gemini-3.5-pro"
-        ).distinct()
+    fun normalizeModelId(raw: String): String =
+        AiProviderRouter.normalizeModelId(raw, AiProvider.GEMINI)
 
-    private fun buildEndpoint(model: String): String =
-        "https://generativelanguage.googleapis.com/v1beta/models/${normalizeModelId(model)}:generateContent"
-
-    private fun isRetryableFallbackError(httpCode: Int, message: String): Boolean {
-        if (httpCode == 503 || httpCode == 429 || httpCode == 404) return true
-        val lower = message.lowercase()
-        return lower.contains("high demand") ||
-            lower.contains("overloaded") ||
-            lower.contains("temporarily unavailable") ||
-            lower.contains("not found") ||
-            lower.contains("deprecated") ||
-            lower.contains("resource exhausted") ||
-            lower.contains("unavailable")
-    }
-
-    private suspend fun postWithFallback(
-        apiKey: String,
-        selectedModel: String,
-        bodyJson: String,
-        readTimeoutMs: Int,
-        onModelSwitch: ((String) -> Unit)? = null
-    ): RawGeminiResponse {
-        val chain = buildFallbackChain(selectedModel)
-        var lastFail = RawGeminiResponse.Fail("Network error contacting Gemini API.")
-        for ((idx, candidateModel) in chain.withIndex()) {
-            val resp = postSingleModel(apiKey, candidateModel, bodyJson, readTimeoutMs)
-            when (resp) {
-                is RawGeminiResponse.Ok -> return resp
-                is RawGeminiResponse.Fail -> {
-                    lastFail = resp
-                    val hasNext = idx < chain.lastIndex
-                    if (hasNext && isRetryableFallbackError(resp.httpCode, resp.message)) {
-                        val nextModel = chain[idx + 1]
-                        onModelSwitch?.invoke("Server busy — switching to backup model ($nextModel)...")
-                        delay(1200L)
-                        continue
-                    }
-                    return resp
-                }
-            }
-        }
-        return lastFail
-    }
-
-    private fun postSingleModel(
-        apiKey: String,
-        model: String,
-        bodyJson: String,
-        readTimeoutMs: Int
-    ): RawGeminiResponse {
-        var conn: HttpURLConnection? = null
-        return try {
-            val url = URL("${buildEndpoint(model)}?key=$apiKey")
-            conn = (url.openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                connectTimeout = 20000
-                readTimeout = readTimeoutMs
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-            }
-            OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
-                writer.write(bodyJson)
-                writer.flush()
-            }
-            val code = conn.responseCode
-            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            val rawResp = if (stream != null) {
-                BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { it.readText() }
-            } else {
-                ""
-            }
-            if (code !in 200..299) {
-                val errMsg = runCatching {
-                    JSONObject(rawResp).getJSONObject("error").getString("message")
-                }.getOrDefault("Gemini API error (HTTP $code)")
-                return RawGeminiResponse.Fail(message = errMsg, httpCode = code)
-            }
-            val root = JSONObject(rawResp)
-            val text = root.getJSONArray("candidates")
-                .getJSONObject(0)
-                .getJSONObject("content")
-                .getJSONArray("parts")
-                .getJSONObject(0)
-                .getString("text")
-                .trim()
-            RawGeminiResponse.Ok(text = text, modelUsed = model)
-        } catch (e: Exception) {
-            RawGeminiResponse.Fail(
-                message = e.localizedMessage ?: "Network error contacting Gemini API. Check connection and API key.",
-                httpCode = -1
-            )
-        } finally {
-            conn?.disconnect()
-        }
+    private fun resolveConfig(apiKey: String, model: String): AiProviderConfig {
+        val provided = activeConfigProvider?.invoke()
+        if (provided != null && provided.hasAnyKey) return provided
+        return AiProviderConfig(
+            activeProvider = AiProvider.GEMINI,
+            geminiApiKey = apiKey.trim(),
+            geminiModel = normalizeModelId(model)
+        )
     }
 
     suspend fun testApiKey(
@@ -166,24 +71,18 @@ object GeminiMcqGenerator {
         if (cleanKey.isEmpty()) {
             return@withContext ApiKeyTestResult.Error("Please enter a Gemini API key first.")
         }
-        val body = JSONObject().apply {
-            put("contents", JSONArray().put(
-                JSONObject().put("parts", JSONArray().put(JSONObject().put("text", "Reply with OK")))
-            ))
-            put("generationConfig", JSONObject().apply {
-                put("maxOutputTokens", 8)
-                put("temperature", 0.0)
-            })
-        }
-        when (val resp = postWithFallback(
+        val cached = activeConfigProvider?.invoke()
+        when (val resp = AiProviderRouter.testConnection(
+            provider = AiProvider.GEMINI,
             apiKey = cleanKey,
-            selectedModel = selectedModel,
-            bodyJson = body.toString(),
-            readTimeoutMs = 20000,
-            onModelSwitch = onModelSwitch
+            model = normalizeModelId(selectedModel),
+            cachedGeminiModels = cached?.discoveredGeminiModels.orEmpty(),
+            cachedGeminiAtMillis = cached?.discoveredGeminiAtMillis ?: 0L,
+            cachedGeminiKeyHash = cached?.discoveredGeminiKeyHash.orEmpty(),
+            onStatusUpdate = onModelSwitch
         )) {
-            is RawGeminiResponse.Ok -> ApiKeyTestResult.Success(modelUsed = resp.modelUsed)
-            is RawGeminiResponse.Fail -> ApiKeyTestResult.Error(resp.message)
+            is AiRawResult.Ok -> ApiKeyTestResult.Success(modelUsed = "${resp.provider.shortEn} (${resp.modelUsed})")
+            is AiRawResult.Fail -> ApiKeyTestResult.Error(resp.message)
         }
     }
 
@@ -204,9 +103,9 @@ object GeminiMcqGenerator {
     ): AiGenResult = withContext(Dispatchers.IO) {
         val resolvedModel = normalizeModelId(model)
         val cleanKey = apiKey.trim()
-        if (cleanKey.isEmpty()) {
+        if (!resolveConfig(cleanKey, resolvedModel).hasAnyKey) {
             return@withContext AiGenResult.Error(
-                message = "No Gemini API key configured. Add your key in About & Settings to auto-find and add fresh questions.",
+                message = "No AI API key configured. Add a free Gemini, Groq, or OpenRouter key in About & Settings.",
                 isMissingKey = true
             )
         }
@@ -648,9 +547,9 @@ Return a JSON array of exactly $count objects. Every object MUST include:
         onModelSwitch: ((String) -> Unit)? = null
     ): AiGenResult = withContext(Dispatchers.IO) {
         val cleanKey = apiKey.trim()
-        if (cleanKey.isEmpty()) {
+        if (!resolveConfig(cleanKey, model).hasAnyKey) {
             return@withContext AiGenResult.Error(
-                message = "No Gemini API key configured. Add your key in About & Settings first.",
+                message = "No AI API key configured. Add a free Gemini, Groq, or OpenRouter key in About & Settings first.",
                 isMissingKey = true
             )
         }
@@ -769,29 +668,24 @@ Return a JSON array of exactly $safeCount objects, each with:
                 )
             }
 
-            val body = JSONObject().apply {
-                put("contents", JSONArray().put(
-                    JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt)))
-                ))
-                put("generationConfig", JSONObject().apply {
-                    put("temperature", 0.7)
-                    put("responseMimeType", "application/json")
-                    put("responseSchema", JSONObject().apply {
-                        put("type", "ARRAY")
-                        put("items", itemSchema)
-                    })
-                })
+            val schema = JSONObject().apply {
+                put("type", "ARRAY")
+                put("items", itemSchema)
             }
-
-            val text = when (val resp = postWithFallback(
-                apiKey = apiKey,
-                selectedModel = model,
-                bodyJson = body.toString(),
+            val text = when (val resp = AiProviderRouter.generate(
+                config = resolveConfig(apiKey, model),
+                systemPrompt = "You are a precise JSON generator. Return ONLY a valid JSON array of MCQ objects with no markdown fences or extra commentary.",
+                userPrompt = prompt,
+                temperature = 0.7,
+                maxOutputTokens = 8192,
+                expectJson = true,
+                jsonSchema = schema,
+                tryGoogleGrounding = false,
                 readTimeoutMs = 70000,
-                onModelSwitch = onModelSwitch
+                onStatusUpdate = onModelSwitch
             )) {
-                is RawGeminiResponse.Ok -> resp.text
-                is RawGeminiResponse.Fail -> return AiGenResult.Error(resp.message)
+                is AiRawResult.Ok -> resp.text
+                is AiRawResult.Fail -> return AiGenResult.Error(resp.message, isMissingKey = resp.isMissingKey)
             }
 
             val arr = parseJsonArrayLenient(text)
@@ -904,9 +798,9 @@ Return a JSON array of exactly $safeCount objects, each with:
         onModelSwitch: ((String) -> Unit)? = null
     ): ExplainResult = withContext(Dispatchers.IO) {
         val cleanKey = apiKey.trim()
-        if (cleanKey.isEmpty()) {
+        if (!resolveConfig(cleanKey, model).hasAnyKey) {
             return@withContext ExplainResult.Error(
-                message = "No Gemini API key configured. Add your key in About & Settings to generate explanations.",
+                message = "No AI API key configured. Add a free Gemini, Groq, or OpenRouter key in About & Settings.",
                 isMissingKey = true
             )
         }
@@ -947,39 +841,37 @@ Return ONLY a JSON object with:
 """.trimIndent()
 
         try {
-            val body = JSONObject().apply {
-                put("contents", JSONArray().put(
-                    JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt)))
-                ))
-                put("generationConfig", JSONObject().apply {
-                    put("temperature", 0.3)
-                    put("responseMimeType", "application/json")
-                    put("responseSchema", JSONObject().apply {
-                        put("type", "OBJECT")
-                        put("properties", JSONObject().apply {
-                            put("source", JSONObject().put("type", "STRING"))
-                            put("explanation", JSONObject().put("type", "STRING"))
-                        })
-                        put("required", JSONArray(listOf("source", "explanation")))
-                    })
+            val schema = JSONObject().apply {
+                put("type", "OBJECT")
+                put("properties", JSONObject().apply {
+                    put("source", JSONObject().put("type", "STRING"))
+                    put("explanation", JSONObject().put("type", "STRING"))
                 })
+                put("required", JSONArray(listOf("source", "explanation")))
             }
-            val rawText = when (val resp = postWithFallback(
-                apiKey = cleanKey,
-                selectedModel = model,
-                bodyJson = body.toString(),
+            val rawText = when (val resp = AiProviderRouter.generate(
+                config = resolveConfig(cleanKey, model),
+                systemPrompt = "You are a precise JSON generator. Return ONLY a valid JSON object with keys 'source' and 'explanation'.",
+                userPrompt = prompt,
+                temperature = 0.3,
+                maxOutputTokens = 1024,
+                expectJson = true,
+                jsonSchema = schema,
+                tryGoogleGrounding = false,
                 readTimeoutMs = 45000,
-                onModelSwitch = onModelSwitch
+                onStatusUpdate = onModelSwitch
             )) {
-                is RawGeminiResponse.Ok -> resp.text
-                is RawGeminiResponse.Fail -> return@withContext ExplainResult.Error(resp.message)
+                is AiRawResult.Ok -> resp.text
+                is AiRawResult.Fail -> return@withContext ExplainResult.Error(resp.message, isMissingKey = resp.isMissingKey)
             }
             val text = rawText
                 .removePrefix("```json")
                 .removePrefix("```")
                 .removeSuffix("```")
                 .trim()
-            val obj = JSONObject(text)
+            val objStart = text.indexOf('{')
+            val objEnd = text.lastIndexOf('}')
+            val obj = JSONObject(if (objStart >= 0 && objEnd > objStart) text.substring(objStart, objEnd + 1) else text)
             val source = obj.optString("source", existingReference.ifBlank { subjectName }).trim()
             val explanation = obj.optString("explanation", "").trim()
             if (explanation.isBlank()) {
@@ -998,6 +890,25 @@ Return ONLY a JSON object with:
             .removePrefix("```")
             .removeSuffix("```")
             .trim()
+        val arrStart = cleaned.indexOf('[')
+        val arrEnd = cleaned.lastIndexOf(']')
+        if (cleaned.startsWith("[") && arrEnd > arrStart) {
+            return JSONArray(cleaned.substring(arrStart, arrEnd + 1))
+        }
+        val objStart = cleaned.indexOf('{')
+        val objEnd = cleaned.lastIndexOf('}')
+        if (objStart >= 0 && objEnd > objStart) {
+            val obj = runCatching { JSONObject(cleaned.substring(objStart, objEnd + 1)) }.getOrNull()
+            if (obj != null) {
+                obj.optJSONArray("questions")?.let { return it }
+                obj.optJSONArray("items")?.let { return it }
+                obj.optJSONArray("mcqs")?.let { return it }
+                obj.optJSONArray("data")?.let { return it }
+            }
+        }
+        if (arrStart >= 0 && arrEnd > arrStart) {
+            return JSONArray(cleaned.substring(arrStart, arrEnd + 1))
+        }
         return JSONArray(cleaned)
     }
 

@@ -414,7 +414,11 @@ fun BarCouncilApp(viewModel: PrepViewModel) {
                                                     onExportJson = viewModel::exportAllQuestionsToUri,
                                                     onResetAct = viewModel::resetSeenForAct,
                                                     onResetAll = { viewModel.resetAllSeen(state.activeTrack) },
-                                                    onCheckForUpdates = { viewModel.checkForAppUpdates(manual = true) }
+                                                    onCheckForUpdates = { viewModel.checkForAppUpdates(manual = true) },
+                                                    onSelectAiProvider = viewModel::selectAiProvider,
+                                                    onSaveProviderKey = viewModel::saveProviderApiKey,
+                                                    onSaveProviderModel = viewModel::saveProviderModel,
+                                                    onTestProviderConnection = viewModel::testActiveProviderConnection
                                                 )
                                             }
                                         }

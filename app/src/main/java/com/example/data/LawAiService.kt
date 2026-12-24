@@ -1,5 +1,7 @@
 package com.example.data
 
+import com.example.model.AiProvider
+import com.example.model.AiProviderConfig
 import com.example.model.AppLanguage
 import com.example.model.DifficultyLevel
 import com.example.model.ExamTrack
@@ -10,60 +12,25 @@ import com.example.model.LawGroundingSource
 import com.example.model.McqQuestion
 import com.example.model.containsBanglaScript
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.BufferedReader
-import java.io.InputStreamReader
-import java.io.OutputStreamWriter
-import java.net.HttpURLConnection
-import java.net.URL
 
 sealed class LawAiResult {
     data class Success(val answer: LawAiAnswer) : LawAiResult()
     data class Error(val message: String, val isMissingKey: Boolean = false) : LawAiResult()
 }
 
-private sealed class GroundedHttpResponse {
-    data class Ok(
-        val text: String,
-        val modelUsed: String,
-        val usedGrounding: Boolean,
-        val sources: List<LawGroundingSource>
-    ) : GroundedHttpResponse()
-
-    data class Fail(val message: String, val httpCode: Int = -1) : GroundedHttpResponse()
-}
-
 object LawAiService {
 
-    private fun buildEndpoint(model: String): String =
-        "https://generativelanguage.googleapis.com/v1beta/models/${GeminiMcqGenerator.normalizeModelId(model)}:generateContent"
-
-    private fun isRetryableFallbackError(httpCode: Int, message: String): Boolean {
-        if (httpCode == 503 || httpCode == 429 || httpCode == 404) return true
-        val lower = message.lowercase()
-        return lower.contains("high demand") ||
-            lower.contains("overloaded") ||
-            lower.contains("temporarily unavailable") ||
-            lower.contains("not found") ||
-            lower.contains("deprecated") ||
-            lower.contains("resource exhausted") ||
-            lower.contains("unavailable")
-    }
-
-    private fun isGroundingUnsupportedError(httpCode: Int, message: String): Boolean {
-        val lower = message.lowercase()
-        return httpCode == 400 && (
-            lower.contains("google_search") ||
-                lower.contains("search") ||
-                lower.contains("tool") ||
-                lower.contains("grounding") ||
-                lower.contains("unsupported") ||
-                lower.contains("not enabled") ||
-                lower.contains("not supported")
-            )
+    private fun resolveConfig(apiKey: String, selectedModel: String): AiProviderConfig {
+        val provided = GeminiMcqGenerator.activeConfigProvider?.invoke()
+        if (provided != null && provided.hasAnyKey) return provided
+        return AiProviderConfig(
+            activeProvider = AiProvider.GEMINI,
+            geminiApiKey = apiKey.trim(),
+            geminiModel = GeminiMcqGenerator.normalizeModelId(selectedModel)
+        )
     }
 
     private fun buildSystemInstruction(respondInBangla: Boolean): String {
@@ -142,11 +109,11 @@ STRICT RULES — ZERO HALLUCINATION POLICY:
         query: String,
         onStatusUpdate: ((String) -> Unit)? = null
     ): LawAiResult = withContext(Dispatchers.IO) {
-        val cleanKey = apiKey.trim()
+        val cfg = resolveConfig(apiKey, selectedModel)
         val cleanQuery = query.trim()
-        if (cleanKey.isEmpty()) {
+        if (!cfg.hasAnyKey) {
             return@withContext LawAiResult.Error(
-                message = "No Gemini API key configured. Add your key in About & Settings to use BD Law AI.",
+                message = "No AI API key configured. Add a free Gemini, Groq, or OpenRouter key in About & Settings to use BD Law AI.",
                 isMissingKey = true
             )
         }
@@ -164,51 +131,25 @@ If Google Search grounding is available, prioritize official Bangladesh law sour
 Remember: strictly match the query language (${if (respondInBangla) "Bangla" else "English"}), never fabricate DLR/BLD/BLC/ADC citations, and return ONLY the JSON object.
 """.trimIndent()
 
-        val groundedBody = JSONObject().apply {
-            put("systemInstruction", JSONObject().put(
-                "parts", JSONArray().put(JSONObject().put("text", systemText))
-            ))
-            put("contents", JSONArray().put(
-                JSONObject().put("parts", JSONArray().put(JSONObject().put("text", userPrompt)))
-            ))
-            put("tools", JSONArray().put(JSONObject().put("google_search", JSONObject())))
-            put("generationConfig", JSONObject().apply {
-                put("temperature", 0.25)
-            })
-        }.toString()
-
-        val plainBody = JSONObject().apply {
-            put("systemInstruction", JSONObject().put(
-                "parts", JSONArray().put(JSONObject().put("text", systemText))
-            ))
-            put("contents", JSONArray().put(
-                JSONObject().put("parts", JSONArray().put(JSONObject().put("text", userPrompt)))
-            ))
-            put("generationConfig", JSONObject().apply {
-                put("temperature", 0.25)
-                put("responseMimeType", "application/json")
-                put("responseSchema", buildJsonResponseSchema())
-            })
-        }.toString()
-
-        val resp = postWithGroundingFallback(
-            apiKey = cleanKey,
-            selectedModel = selectedModel,
-            groundedBodyJson = groundedBody,
-            plainBodyJson = plainBody,
-            tryGrounding = true,
+        when (val resp = AiProviderRouter.generate(
+            config = cfg,
+            systemPrompt = systemText,
+            userPrompt = userPrompt,
+            temperature = 0.25,
+            maxOutputTokens = 4096,
+            expectJson = true,
+            jsonSchema = buildJsonResponseSchema(),
+            tryGoogleGrounding = true,
             readTimeoutMs = 60000,
             onStatusUpdate = onStatusUpdate
-        )
-
-        when (resp) {
-            is GroundedHttpResponse.Ok -> {
+        )) {
+            is AiRawResult.Ok -> {
                 val parsed = parseStructuredAnswer(
                     rawText = resp.text,
                     isBangla = respondInBangla,
-                    modelUsed = resp.modelUsed,
+                    modelUsed = "${resp.provider.shortEn} • ${resp.modelUsed}",
                     usedGrounding = resp.usedGrounding,
-                    sources = resp.sources
+                    sources = resp.groundingSources
                 )
                 if (parsed.directAnswer.isBlank()) {
                     LawAiResult.Error("BD Law AI returned an empty response. Please try again.")
@@ -216,7 +157,7 @@ Remember: strictly match the query language (${if (respondInBangla) "Bangla" els
                     LawAiResult.Success(parsed)
                 }
             }
-            is GroundedHttpResponse.Fail -> LawAiResult.Error(resp.message)
+            is AiRawResult.Fail -> LawAiResult.Error(resp.message, isMissingKey = resp.isMissingKey)
         }
     }
 
@@ -227,10 +168,10 @@ Remember: strictly match the query language (${if (respondInBangla) "Bangla" els
         targetBangla: Boolean,
         onStatusUpdate: ((String) -> Unit)? = null
     ): LawAiResult = withContext(Dispatchers.IO) {
-        val cleanKey = apiKey.trim()
-        if (cleanKey.isEmpty()) {
+        val cfg = resolveConfig(apiKey, selectedModel)
+        if (!cfg.hasAnyKey) {
             return@withContext LawAiResult.Error(
-                message = "No Gemini API key configured. Add your key in About & Settings.",
+                message = "No AI API key configured. Add a free Gemini, Groq, or OpenRouter key in About & Settings.",
                 isMissingKey = true
             )
         }
@@ -268,34 +209,26 @@ Preserve every statutory number, year, case name, and citation strictly as given
 Return ONLY valid JSON matching the exact same keys.
 
 SOURCE JSON:
-${sourceJson}
+$sourceJson
 """.trimIndent()
 
-        val plainBody = JSONObject().apply {
-            put("contents", JSONArray().put(
-                JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt)))
-            ))
-            put("generationConfig", JSONObject().apply {
-                put("temperature", 0.2)
-                put("responseMimeType", "application/json")
-                put("responseSchema", buildJsonResponseSchema())
-            })
-        }.toString()
-
-        when (val resp = postWithGroundingFallback(
-            apiKey = cleanKey,
-            selectedModel = selectedModel,
-            groundedBodyJson = plainBody,
-            plainBodyJson = plainBody,
-            tryGrounding = false,
+        when (val resp = AiProviderRouter.generate(
+            config = cfg,
+            systemPrompt = "You are a precise legal translator. Return ONLY a valid JSON object matching the source keys.",
+            userPrompt = prompt,
+            temperature = 0.2,
+            maxOutputTokens = 4096,
+            expectJson = true,
+            jsonSchema = buildJsonResponseSchema(),
+            tryGoogleGrounding = false,
             readTimeoutMs = 45000,
             onStatusUpdate = onStatusUpdate
         )) {
-            is GroundedHttpResponse.Ok -> {
+            is AiRawResult.Ok -> {
                 val parsed = parseStructuredAnswer(
                     rawText = resp.text,
                     isBangla = targetBangla,
-                    modelUsed = resp.modelUsed,
+                    modelUsed = "${resp.provider.shortEn} • ${resp.modelUsed}",
                     usedGrounding = source.usedGrounding,
                     sources = source.groundingSources
                 )
@@ -305,7 +238,7 @@ ${sourceJson}
                     LawAiResult.Success(parsed)
                 }
             }
-            is GroundedHttpResponse.Fail -> LawAiResult.Error(resp.message)
+            is AiRawResult.Fail -> LawAiResult.Error(resp.message, isMissingKey = resp.isMissingKey)
         }
     }
 
@@ -359,154 +292,6 @@ ${sourceJson}
             combined.contains("limitation") || combined.contains("তামাদি") -> "limitation_1908"
             combined.contains("bar council") || combined.contains("বার কাউন্সিল") || combined.contains("advocate") -> "bar_1972"
             else -> "cpc_1908"
-        }
-    }
-
-    private suspend fun postWithGroundingFallback(
-        apiKey: String,
-        selectedModel: String,
-        groundedBodyJson: String,
-        plainBodyJson: String,
-        tryGrounding: Boolean,
-        readTimeoutMs: Int,
-        onStatusUpdate: ((String) -> Unit)? = null
-    ): GroundedHttpResponse {
-        val chain = GeminiMcqGenerator.buildFallbackChain(selectedModel)
-        var lastFail = GroundedHttpResponse.Fail("Network error contacting Gemini API.")
-        for ((idx, candidateModel) in chain.withIndex()) {
-            var attempt = if (tryGrounding) {
-                postSingleModel(
-                    apiKey = apiKey,
-                    model = candidateModel,
-                    bodyJson = groundedBodyJson,
-                    readTimeoutMs = readTimeoutMs,
-                    usedGrounding = true
-                )
-            } else {
-                postSingleModel(
-                    apiKey = apiKey,
-                    model = candidateModel,
-                    bodyJson = plainBodyJson,
-                    readTimeoutMs = readTimeoutMs,
-                    usedGrounding = false
-                )
-            }
-
-            // Graceful fallback to non-grounded structured JSON on the same model if search tool isn't supported
-            if (tryGrounding && attempt is GroundedHttpResponse.Fail &&
-                isGroundingUnsupportedError(attempt.httpCode, attempt.message)
-            ) {
-                onStatusUpdate?.invoke("Search grounding unavailable on $candidateModel — switching to standard legal mode...")
-                attempt = postSingleModel(
-                    apiKey = apiKey,
-                    model = candidateModel,
-                    bodyJson = plainBodyJson,
-                    readTimeoutMs = readTimeoutMs,
-                    usedGrounding = false
-                )
-            }
-
-            when (attempt) {
-                is GroundedHttpResponse.Ok -> return attempt
-                is GroundedHttpResponse.Fail -> {
-                    lastFail = attempt
-                    val hasNext = idx < chain.lastIndex
-                    if (hasNext && isRetryableFallbackError(attempt.httpCode, attempt.message)) {
-                        val nextModel = chain[idx + 1]
-                        onStatusUpdate?.invoke("Server busy — switching to backup model ($nextModel)...")
-                        delay(1200L)
-                        continue
-                    }
-                    // If grounding failed with a generic error on the last/only try, attempt plain once
-                    if (tryGrounding && !hasNext) {
-                        val fallbackPlain = postSingleModel(
-                            apiKey = apiKey,
-                            model = candidateModel,
-                            bodyJson = plainBodyJson,
-                            readTimeoutMs = readTimeoutMs,
-                            usedGrounding = false
-                        )
-                        if (fallbackPlain is GroundedHttpResponse.Ok) return fallbackPlain
-                    }
-                    return attempt
-                }
-            }
-        }
-        return lastFail
-    }
-
-    private fun postSingleModel(
-        apiKey: String,
-        model: String,
-        bodyJson: String,
-        readTimeoutMs: Int,
-        usedGrounding: Boolean
-    ): GroundedHttpResponse {
-        var conn: HttpURLConnection? = null
-        return try {
-            val url = URL("${buildEndpoint(model)}?key=$apiKey")
-            conn = (url.openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                connectTimeout = 20000
-                readTimeout = readTimeoutMs
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-            }
-            OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
-                writer.write(bodyJson)
-                writer.flush()
-            }
-            val code = conn.responseCode
-            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            val rawResp = if (stream != null) {
-                BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { it.readText() }
-            } else ""
-            if (code !in 200..299) {
-                val errMsg = runCatching {
-                    JSONObject(rawResp).getJSONObject("error").getString("message")
-                }.getOrDefault("Gemini API error (HTTP $code)")
-                return GroundedHttpResponse.Fail(message = errMsg, httpCode = code)
-            }
-
-            val root = JSONObject(rawResp)
-            val candidate = root.getJSONArray("candidates").getJSONObject(0)
-            val parts = candidate.getJSONObject("content").optJSONArray("parts") ?: JSONArray()
-            val textBuilder = StringBuilder()
-            for (i in 0 until parts.length()) {
-                val t = parts.optJSONObject(i)?.optString("text", "").orEmpty()
-                if (t.isNotBlank()) textBuilder.append(t)
-            }
-
-            val sources = mutableListOf<LawGroundingSource>()
-            val seenUrls = mutableSetOf<String>()
-            val meta = candidate.optJSONObject("groundingMetadata")
-            val chunks = meta?.optJSONArray("groundingChunks")
-            if (chunks != null) {
-                for (i in 0 until chunks.length()) {
-                    val web = chunks.optJSONObject(i)?.optJSONObject("web") ?: continue
-                    val uri = web.optString("uri", "").trim()
-                    if (uri.isNotBlank() && uri.startsWith("http") && seenUrls.add(uri)) {
-                        val title = web.optString("title", "").trim().ifBlank {
-                            uri.removePrefix("https://").removePrefix("http://").substringBefore("/")
-                        }
-                        sources.add(LawGroundingSource(title = title, url = uri))
-                    }
-                }
-            }
-
-            GroundedHttpResponse.Ok(
-                text = textBuilder.toString().trim(),
-                modelUsed = model,
-                usedGrounding = usedGrounding && sources.isNotEmpty(),
-                sources = sources
-            )
-        } catch (e: Exception) {
-            GroundedHttpResponse.Fail(
-                message = e.localizedMessage ?: "Network error contacting Gemini API. Check connection and API key.",
-                httpCode = -1
-            )
-        } finally {
-            conn?.disconnect()
         }
     }
 
