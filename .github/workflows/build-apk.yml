@@ -24,18 +24,14 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Ensure debug.keystore exists for CI build
+      - name: Restore permanent debug.keystore
         run: |
           if [ ! -f debug.keystore ]; then
-            keytool -genkeypair -noprompt \
-              -keystore debug.keystore \
-              -storepass android \
-              -alias androiddebugkey \
-              -keypass android \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
+            if [ ! -f debug.keystore.base64 ]; then
+              echo "Error: permanent debug.keystore.base64 not found in repository root." >&2
+              exit 1
+            fi
+            base64 -d debug.keystore.base64 > debug.keystore
           fi
 
       - name: Grant execute permission for gradlew
@@ -71,6 +67,8 @@ jobs:
 
       - name: Build Debug APK
         env:
+          APP_VERSION: ${{ steps.version.outputs.app_version }}
+          APP_BUILD: ${{ steps.version.outputs.build_number }}
           APP_VERSION_NAME: ${{ steps.version.outputs.app_version }}
           APP_BUILD_NUMBER: ${{ steps.version.outputs.build_number }}
         run: ./gradlew assembleDebug --no-daemon

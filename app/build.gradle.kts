@@ -13,8 +13,10 @@ android {
   compileSdk { version = release(37) { minorApiLevel = 0 } }
 
   defaultConfig {
-    val ciVersionName = System.getenv("APP_VERSION_NAME")?.trim().takeUnless { it.isNullOrEmpty() } ?: "1.0.0"
-    val ciBuildNumber = System.getenv("APP_BUILD_NUMBER")?.trim()?.toIntOrNull() ?: 0
+    val ciVersionName = (System.getenv("APP_VERSION") ?: System.getenv("APP_VERSION_NAME"))
+      ?.trim().takeUnless { it.isNullOrEmpty() } ?: "1.0.0"
+    val ciBuildNumber = (System.getenv("APP_BUILD") ?: System.getenv("APP_BUILD_NUMBER"))
+      ?.trim()?.toIntOrNull() ?: 0
 
     applicationId = "com.jadidmollik.barcouncilprep"
     minSdk = 24
