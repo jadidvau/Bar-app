@@ -26,12 +26,30 @@ jobs:
 
       - name: Restore permanent debug.keystore
         run: |
-          if [ ! -f debug.keystore ]; then
-            if [ ! -f debug.keystore.base64 ]; then
-              echo "Error: permanent debug.keystore.base64 not found in repository root." >&2
-              exit 1
-            fi
+          if [ -f debug.keystore ]; then
+            echo "Using existing debug.keystore."
+          elif [ -f debug.keystore.base64 ]; then
+            echo "Decoding permanent debug.keystore.base64..."
             base64 -d debug.keystore.base64 > debug.keystore
+          else
+            echo "First run: generating permanent debug.keystore and saving debug.keystore.base64..."
+            keytool -genkey -noprompt -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+            base64 -w 0 debug.keystore > debug.keystore.base64
+            if [ "${{ github.event_name }}" != "pull_request" ]; then
+              git config user.name "github-actions[bot]"
+              git config user.email "github-actions[bot]@users.noreply.github.com"
+              git add -f debug.keystore.base64
+              git commit -m "chore: save permanent debug keystore [skip ci]"
+              git push origin "HEAD:${{ github.ref_name }}"
+            fi
           fi
 
       - name: Grant execute permission for gradlew
