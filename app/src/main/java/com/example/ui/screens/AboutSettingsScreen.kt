@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.NetworkCheck
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Speed
@@ -127,7 +128,8 @@ fun AboutSettingsScreen(
     onSelectAiProvider: (AiProvider) -> Unit = {},
     onSaveProviderKey: (AiProvider, String) -> Unit = { _, _ -> },
     onSaveProviderModel: (AiProvider, String) -> Unit = { _, _ -> },
-    onTestProviderConnection: (AiProvider, String, String) -> Unit = { _, _, _ -> }
+    onTestProviderConnection: (AiProvider, String, String) -> Unit = { _, _, _ -> },
+    onSaveUserName: (String) -> Unit = {}
 ) {
     var pendingResetActId by remember { mutableStateOf<String?>(null) }
     var confirmResetAll by remember { mutableStateOf(false) }
@@ -139,6 +141,7 @@ fun AboutSettingsScreen(
         }.getOrDefault(false)
     }
     var apiKeyDraft by remember(state.geminiApiKey) { mutableStateOf(state.geminiApiKey) }
+    var userNameDraft by remember(state.userDisplayName) { mutableStateOf(state.userDisplayName) }
     var showApiKey by remember { mutableStateOf(false) }
     val presetModels = GeminiMcqGenerator.PRESET_MODELS
     var modelMenuExpanded by remember { mutableStateOf(false) }
@@ -356,6 +359,102 @@ fun AboutSettingsScreen(
                             strings = strings,
                             modifier = Modifier.fillMaxWidth()
                         )
+                    }
+                }
+            }
+
+            // Optional User Display Name (for Home greeting & streak)
+            item {
+                val isBn = strings.isBn
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Person,
+                                contentDescription = null,
+                                tint = palette.accent,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Column {
+                                Text(
+                                    text = if (isBn) "আপনার নাম (ঐচ্ছিক)" else "Your Name (for greeting & streak)",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = if (isBn) {
+                                        "খালি রাখলে হোম হেডারে 'বিডি বার কাউন্সিল প্রস্তুতি' দেখাবে"
+                                    } else {
+                                        "Leave empty to show 'BD Bar Council Prep' on Home"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        OutlinedTextField(
+                            value = userNameDraft,
+                            onValueChange = { if (it.length <= 40) userNameDraft = it },
+                            singleLine = true,
+                            placeholder = {
+                                Text(if (isBn) "আপনার নাম লিখুন…" else "Enter your name…")
+                            },
+                            trailingIcon = {
+                                if (userNameDraft.isNotEmpty()) {
+                                    IconButton(
+                                        onClick = {
+                                            userNameDraft = ""
+                                            onSaveUserName("")
+                                        },
+                                        modifier = Modifier.testTag("settings_user_name_clear")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = if (isBn) "নাম মুছুন" else "Clear name",
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("settings_user_name_input")
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (state.userDisplayName.isNotBlank()) {
+                                TextButton(
+                                    onClick = {
+                                        userNameDraft = ""
+                                        onSaveUserName("")
+                                    },
+                                    modifier = Modifier.testTag("settings_user_name_reset")
+                                ) {
+                                    Text(if (isBn) "রিসেট" else "Reset")
+                                }
+                                Spacer(modifier = Modifier.width(6.dp))
+                            }
+                            Button(
+                                onClick = { onSaveUserName(userNameDraft) },
+                                enabled = userNameDraft.trim() != state.userDisplayName,
+                                modifier = Modifier.testTag("settings_user_name_save")
+                            ) {
+                                Text(if (isBn) "সংরক্ষণ" else "Save")
+                            }
+                        }
                     }
                 }
             }

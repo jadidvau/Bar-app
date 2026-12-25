@@ -522,7 +522,8 @@ fun BarCouncilApp(viewModel: PrepViewModel) {
                                                     onSelectAiProvider = viewModel::selectAiProvider,
                                                     onSaveProviderKey = viewModel::saveProviderApiKey,
                                                     onSaveProviderModel = viewModel::saveProviderModel,
-                                                    onTestProviderConnection = viewModel::testActiveProviderConnection
+                                                    onTestProviderConnection = viewModel::testActiveProviderConnection,
+                                                    onSaveUserName = viewModel::saveUserDisplayName
                                                 )
                                             }
                                         }

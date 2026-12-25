@@ -192,7 +192,8 @@ data class PrepUiState(
     val journeyFullMockDone: Boolean = false,
     val studyModeActId: String? = null,
     val showAutoSyncSheet: Boolean = false,
-    val showTrackSwitcherSheet: Boolean = false
+    val showTrackSwitcherSheet: Boolean = false,
+    val userDisplayName: String = ""
 ) {
     val todayGkDateKey: String get() = DailyGkService.todayDateKey()
     val todayGkArchive: DailyGkDayArchive?
@@ -389,6 +390,7 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
             val journeyGkDone = storage.loadJourneyDailyGkDate() == todayKeyForStreak
             val journeyLawDone = storage.loadJourneyLawAiDone()
             val journeyMockDone = storage.loadJourneyFullMockDone()
+            val savedUserName = storage.loadUserDisplayName()
 
             val mergedBcs = mergeUniqueById(BcsSeedQuestions.questions, snapshot.bcsSaved)
             val mergedBank = mergeUniqueById(BankQuestionBank.builtInQuestions, snapshot.bankSaved)
@@ -433,7 +435,8 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
                     studyStreakCount = activeStreak,
                     journeyDailyGkDone = journeyGkDone,
                     journeyLawAiDone = journeyLawDone || snapshot.lawAiHistory.isNotEmpty(),
-                    journeyFullMockDone = journeyMockDone
+                    journeyFullMockDone = journeyMockDone,
+                    userDisplayName = savedUserName
                 )
             }
 
@@ -2272,6 +2275,18 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
                 journeyFullMockDone = it.journeyFullMockDone || isFullMock
             )
         }
+    }
+
+    fun saveUserDisplayName(rawName: String) {
+        val cleaned = rawName.trim().take(40)
+        storage.saveUserDisplayName(cleaned)
+        val isBn = _uiState.value.language == AppLanguage.BN
+        val message = if (cleaned.isNotEmpty()) {
+            if (isBn) "নাম সংরক্ষিত হয়েছে: $cleaned" else "Name saved: $cleaned"
+        } else {
+            if (isBn) "কাস্টম নাম মুছে ফেলা হয়েছে" else "Custom name cleared"
+        }
+        _uiState.update { it.copy(userDisplayName = cleaned, statusMessage = message) }
     }
 
     fun openStudyMode(actId: String? = null) {

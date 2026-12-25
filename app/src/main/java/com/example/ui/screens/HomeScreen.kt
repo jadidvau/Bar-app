@@ -80,6 +80,7 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.UiStrings
 import com.example.model.ExamTrack
+import com.example.ui.components.AppLogo
 import com.example.ui.components.GlassCard
 import com.example.ui.components.ShimmerBox
 import com.example.ui.components.springBounce
@@ -125,12 +126,6 @@ fun HomeScreen(
 ) {
     val palette = LocalTrackPalette.current
     val isBn = strings.isBn
-    val context = LocalContext.current
-    val hasDevPhoto = remember(context) {
-        runCatching {
-            context.resources.getDrawable(R.drawable.developer_photo, context.theme) != null
-        }.getOrDefault(false)
-    }
 
     val activeTotal = state.activeQuestions.size
     val activeUnseen = state.activeTotalUnseen
@@ -202,58 +197,47 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    // Left: Developer Photo + Bold Name + Tappable Active Track Subtitle
+                    // Left: Official Gold Shield App Logo + Neutral App Title (or User Greeting) + Track Subtitle
                     Row(
                         modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(11.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        val goldBorder = RoyalGold.copy(alpha = 0.78f)
-                        Surface(
-                            shape = CircleShape,
-                            color = palette.heroStart,
-                            border = BorderStroke(2.dp, goldBorder),
+                        Box(
                             modifier = Modifier
                                 .size(48.dp)
+                                .clip(RoundedCornerShape(14.dp))
                                 .shadow(
                                     elevation = 6.dp,
-                                    shape = CircleShape,
-                                    ambientColor = RoyalGold.copy(alpha = 0.45f),
-                                    spotColor = RoyalGold.copy(alpha = 0.45f)
+                                    shape = RoundedCornerShape(14.dp),
+                                    ambientColor = RoyalGold.copy(alpha = 0.42f),
+                                    spotColor = RoyalGold.copy(alpha = 0.42f)
                                 )
-                                .clip(CircleShape)
                                 .clickable(onClick = onOpenProfileTab)
-                                .testTag("home_profile_avatar")
+                                .testTag("home_profile_avatar"),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = "JM",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = RoyalGold
-                                )
-                                if (hasDevPhoto) {
-                                    Image(
-                                        painter = painterResource(id = R.drawable.developer_photo),
-                                        contentDescription = stringResource(R.string.content_desc_developer_photo),
-                                        contentScale = ContentScale.Crop,
-                                        alignment = Alignment.TopCenter,
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .clip(CircleShape)
-                                    )
-                                }
-                            }
+                            AppLogo(
+                                size = 46.dp,
+                                animatedGlow = false,
+                                useRasterHighDetail = true
+                            )
                         }
 
                         Column(modifier = Modifier.weight(1f)) {
+                            val headerTitle = if (state.userDisplayName.isNotBlank()) {
+                                if (isBn) "হ্যালো, ${state.userDisplayName}" else "Hello, ${state.userDisplayName}"
+                            } else {
+                                if (isBn) "বিডি বার কাউন্সিল প্রস্তুতি" else "BD Bar Council Prep"
+                            }
                             Text(
-                                text = "Jadid Mollik",
+                                text = headerTitle,
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("home_header_title")
                             )
                             Row(
                                 modifier = Modifier
@@ -283,10 +267,12 @@ fun HomeScreen(
                         }
                     }
 
+                    Spacer(modifier = Modifier.width(6.dp))
+
                     // Right: Daily Streak Pill + Language Toggle + Theme Icon
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Surface(
                             shape = CircleShape,

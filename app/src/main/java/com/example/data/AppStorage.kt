@@ -982,4 +982,10 @@ class AppStorage(private val context: Context) {
     fun loadJourneyFullMockDone(): Boolean = prefs.getBoolean("journey_full_mock_done", false)
     fun saveJourneyFullMockDone(done: Boolean) =
         prefs.edit().putBoolean("journey_full_mock_done", done).apply()
+
+    // Optional user display name for Home greeting (empty = neutral app title)
+    fun loadUserDisplayName(): String = prefs.getString("user_display_name", "")?.trim() ?: ""
+    fun saveUserDisplayName(name: String) {
+        prefs.edit().putString("user_display_name", name.trim()).apply()
+    }
 }
