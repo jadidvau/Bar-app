@@ -53,6 +53,8 @@ import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Quiz
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Description
@@ -60,7 +62,9 @@ import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -466,10 +470,10 @@ fun FloatingGlassBottomDock(
     val palette = LocalTrackPalette.current
     val items = listOf(
         Triple(AppTab.HOME, strings.navHome, Icons.Rounded.Home to Icons.Outlined.Home),
+        Triple(AppTab.BANK, strings.navBank, Icons.Rounded.MenuBook to Icons.Outlined.MenuBook),
         Triple(AppTab.EXAMS, strings.navExams, Icons.Rounded.Quiz to Icons.Outlined.Quiz),
-        Triple(AppTab.PDF_IMPORT, strings.navPdf, Icons.Rounded.Description to Icons.Outlined.Description),
         Triple(AppTab.HISTORY, strings.navHistory, Icons.Rounded.History to Icons.Outlined.History),
-        Triple(AppTab.ABOUT, strings.navAbout, Icons.Rounded.Info to Icons.Outlined.Info)
+        Triple(AppTab.ABOUT, strings.navAbout, Icons.Rounded.Person to Icons.Outlined.Person)
     )
     val selectedIndex = items.indexOfFirst { it.first == currentTab }.coerceAtLeast(0)
 

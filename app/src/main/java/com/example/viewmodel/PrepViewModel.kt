@@ -184,7 +184,15 @@ data class PrepUiState(
     val dailyGkTab: DailyGkTab = DailyGkTab.TODAY,
     val dailyGkCategory: DailyGkCategory = DailyGkCategory.ALL,
     val dailyGkSearchQuery: String = "",
-    val dailyGkSelectedArchiveDate: String? = null
+    val dailyGkSelectedArchiveDate: String? = null,
+    // Study Streak, Prep Journey & Redesigned Dashboard Controls
+    val studyStreakCount: Int = 0,
+    val journeyDailyGkDone: Boolean = false,
+    val journeyLawAiDone: Boolean = false,
+    val journeyFullMockDone: Boolean = false,
+    val studyModeActId: String? = null,
+    val showAutoSyncSheet: Boolean = false,
+    val showTrackSwitcherSheet: Boolean = false
 ) {
     val todayGkDateKey: String get() = DailyGkService.todayDateKey()
     val todayGkArchive: DailyGkDayArchive?
@@ -288,6 +296,14 @@ data class PrepUiState(
     val bankTotalUnseen: Int get() = bankQuestions.count { it.id !in bankSeenQuestionIds }
     val policeSiTotalUnseen: Int get() = policeSiQuestions.count { it.id !in policeSiSeenQuestionIds }
     val customJobTotalUnseen: Int get() = customJobQuestions.count { it.id !in customJobSeenQuestionIds }
+    val activeTotalUnseen: Int
+        get() = when (activeTrack) {
+            ExamTrack.BAR_COUNCIL -> barTotalUnseen
+            ExamTrack.BCS_PRELIM -> bcsTotalUnseen
+            ExamTrack.BANK_JOB -> bankTotalUnseen
+            ExamTrack.POLICE_SI -> policeSiTotalUnseen
+            ExamTrack.CUSTOM_JOBS -> customJobTotalUnseen
+        }
 
     fun bankCategoryUnseenCount(categoryId: String): Int =
         bankQuestions.count { it.bankCategory == categoryId && it.id !in bankSeenQuestionIds }
@@ -361,6 +377,19 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
 
+            val savedStreak = storage.loadStudyStreakCount()
+            val lastStudyDate = storage.loadLastStudyDateKey()
+            val todayKeyForStreak = DailyGkService.todayDateKey()
+            val yesterdayKeyForStreak = DailyGkService.todayDateKey(System.currentTimeMillis() - 86_400_000L)
+            val activeStreak = if (lastStudyDate == todayKeyForStreak || lastStudyDate == yesterdayKeyForStreak) {
+                savedStreak
+            } else {
+                0
+            }
+            val journeyGkDone = storage.loadJourneyDailyGkDate() == todayKeyForStreak
+            val journeyLawDone = storage.loadJourneyLawAiDone()
+            val journeyMockDone = storage.loadJourneyFullMockDone()
+
             val mergedBcs = mergeUniqueById(BcsSeedQuestions.questions, snapshot.bcsSaved)
             val mergedBank = mergeUniqueById(BankQuestionBank.builtInQuestions, snapshot.bankSaved)
             val mergedPolice = mergeUniqueById(PoliceSiQuestionBank.starterQuestions, snapshot.policeSaved)
@@ -400,7 +429,11 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
                         lastSyncedAtMillis = snapshot.bcsLastSync
                     ),
                     lawAiEntries = snapshot.lawAiHistory,
-                    dailyGkArchives = snapshot.dailyGkArchive
+                    dailyGkArchives = snapshot.dailyGkArchive,
+                    studyStreakCount = activeStreak,
+                    journeyDailyGkDone = journeyGkDone,
+                    journeyLawAiDone = journeyLawDone || snapshot.lawAiHistory.isNotEmpty(),
+                    journeyFullMockDone = journeyMockDone
                 )
             }
 
@@ -2208,6 +2241,60 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
+        recordStudyActivity(
+            isDailyGkQuiz = session.titleEn.startsWith("Daily GK Quiz", ignoreCase = true),
+            isFullMock = !session.isRetakeWrongOnly && (
+                records.size >= 10 ||
+                    session.titleEn.contains("Mock", ignoreCase = true) ||
+                    session.titleEn.contains("Full", ignoreCase = true)
+                )
+        )
+    }
+
+    private fun recordStudyActivity(isDailyGkQuiz: Boolean = false, isFullMock: Boolean = false) {
+        val today = DailyGkService.todayDateKey()
+        val yesterday = DailyGkService.todayDateKey(System.currentTimeMillis() - 86_400_000L)
+        val lastDate = storage.loadLastStudyDateKey()
+        val currentStreak = storage.loadStudyStreakCount()
+        val newStreak = when (lastDate) {
+            today -> currentStreak.coerceAtLeast(1)
+            yesterday -> currentStreak + 1
+            else -> 1
+        }
+        storage.saveStudyStreak(newStreak, today)
+        if (isDailyGkQuiz) storage.saveJourneyDailyGkDate(today)
+        if (isFullMock) storage.saveJourneyFullMockDone(true)
+
+        _uiState.update {
+            it.copy(
+                studyStreakCount = newStreak,
+                journeyDailyGkDone = it.journeyDailyGkDone || isDailyGkQuiz,
+                journeyFullMockDone = it.journeyFullMockDone || isFullMock
+            )
+        }
+    }
+
+    fun openStudyMode(actId: String? = null) {
+        _uiState.update {
+            it.copy(
+                studyModeActId = actId,
+                activeScreen = ActiveScreen.STUDY_MODE
+            )
+        }
+    }
+
+    fun openPdfImportScreen() {
+        _uiState.update {
+            it.copy(activeScreen = ActiveScreen.PDF_IMPORT)
+        }
+    }
+
+    fun setShowAutoSyncSheet(show: Boolean) {
+        _uiState.update { it.copy(showAutoSyncSheet = show) }
+    }
+
+    fun setShowTrackSwitcherSheet(show: Boolean) {
+        _uiState.update { it.copy(showTrackSwitcherSheet = show) }
     }
 
     // ---- Results & History ----
@@ -3256,9 +3343,13 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
                         answer = result.answer
                     )
                     val updated = listOf(entry) + _uiState.value.lawAiEntries
-                    withContext(Dispatchers.IO) { storage.saveLawAiHistory(updated) }
+                    withContext(Dispatchers.IO) {
+                        storage.saveLawAiHistory(updated)
+                        storage.saveJourneyLawAiDone(true)
+                    }
                     _uiState.update {
                         it.copy(
+                            journeyLawAiDone = true,
                             lawAiEntries = updated,
                             lawAiLoading = false,
                             lawAiStatusText = "",

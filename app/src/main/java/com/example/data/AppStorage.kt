@@ -960,4 +960,26 @@ class AppStorage(private val context: Context) {
             dailyGkArchiveFile.writeText(arr.toString(), Charsets.UTF_8)
         }
     }
+
+    // Real consecutive-day Study Streak & Prep Journey progress
+    fun loadStudyStreakCount(): Int = prefs.getInt("study_streak_count", 0)
+    fun loadLastStudyDateKey(): String = prefs.getString("last_study_date_key", "") ?: ""
+    fun saveStudyStreak(count: Int, dateKey: String) {
+        prefs.edit()
+            .putInt("study_streak_count", count.coerceAtLeast(0))
+            .putString("last_study_date_key", dateKey)
+            .apply()
+    }
+
+    fun loadJourneyDailyGkDate(): String = prefs.getString("journey_daily_gk_date", "") ?: ""
+    fun saveJourneyDailyGkDate(dateKey: String) =
+        prefs.edit().putString("journey_daily_gk_date", dateKey).apply()
+
+    fun loadJourneyLawAiDone(): Boolean = prefs.getBoolean("journey_law_ai_done", false)
+    fun saveJourneyLawAiDone(done: Boolean) =
+        prefs.edit().putBoolean("journey_law_ai_done", done).apply()
+
+    fun loadJourneyFullMockDone(): Boolean = prefs.getBoolean("journey_full_mock_done", false)
+    fun saveJourneyFullMockDone(done: Boolean) =
+        prefs.edit().putBoolean("journey_full_mock_done", done).apply()
 }

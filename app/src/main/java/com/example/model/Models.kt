@@ -9,8 +9,8 @@ enum class AppLanguage(val code: String) {
 
 enum class AppTab {
     HOME,
+    BANK,
     EXAMS,
-    PDF_IMPORT,
     HISTORY,
     ABOUT
 }
@@ -20,6 +20,8 @@ enum class ActiveScreen {
     MORE_JOBS,
     LAW_AI,
     DAILY_GK,
+    STUDY_MODE,
+    PDF_IMPORT,
     EXAM_RUN,
     EXAM_RESULT
 }

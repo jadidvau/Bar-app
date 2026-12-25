@@ -192,8 +192,8 @@ fun AppBottomNavBar(
     ) {
         val items = listOf(
             Triple(AppTab.HOME, strings.navHome, Icons.Rounded.Home to Icons.Outlined.Home),
+            Triple(AppTab.BANK, strings.navBank, Icons.Rounded.Description to Icons.Outlined.Description),
             Triple(AppTab.EXAMS, strings.navExams, Icons.Rounded.Quiz to Icons.Outlined.Quiz),
-            Triple(AppTab.PDF_IMPORT, strings.navPdf, Icons.Rounded.Description to Icons.Outlined.Description),
             Triple(AppTab.HISTORY, strings.navHistory, Icons.Rounded.History to Icons.Outlined.History),
             Triple(AppTab.ABOUT, strings.navAbout, Icons.Rounded.Info to Icons.Outlined.Info)
         )

@@ -5,6 +5,7 @@ import android.os.Build
 import android.os.Bundle
 import android.view.Display
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
@@ -43,9 +44,11 @@ import com.example.model.AppTab
 import com.example.model.PerformanceMode
 import com.example.ui.components.AmbientTrackBackground
 import com.example.ui.components.AppTopBar
+import com.example.ui.components.AutoSyncBottomSheet
 import com.example.ui.components.BrandedSplashOverlay
 import com.example.ui.components.FloatingGlassBottomDock
 import com.example.ui.components.LocalPerformanceMode
+import com.example.ui.components.TrackSwitcherBottomSheet
 import com.example.ui.screens.AboutSettingsScreen
 import com.example.ui.screens.DailyGkScreen
 import com.example.ui.screens.ExamResultScreen
@@ -56,6 +59,8 @@ import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LawAiScreen
 import com.example.ui.screens.MoreJobsHubScreen
 import com.example.ui.screens.PdfImportScreen
+import com.example.ui.screens.QuestionBankScreen
+import com.example.ui.screens.StudyModeScreen
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
@@ -81,6 +86,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.ui.draw.shadow
@@ -322,6 +328,76 @@ fun BarCouncilApp(viewModel: PrepViewModel) {
                         )
                     }
 
+                    ActiveScreen.STUDY_MODE -> {
+                        StudyModeScreen(
+                            state = state,
+                            strings = strings,
+                            onSelectTrack = viewModel::selectTrack,
+                            onBack = viewModel::navigateBackToTabs
+                        )
+                    }
+
+                    ActiveScreen.PDF_IMPORT -> {
+                        BackHandler(onBack = viewModel::navigateBackToTabs)
+                        AmbientTrackBackground {
+                            Scaffold(
+                                containerColor = Color.Transparent,
+                                topBar = {
+                                    Surface(
+                                        color = if (state.darkMode) Color(0xCC080C15) else Color(0xF0FFFFFF),
+                                        border = BorderStroke(0.5.dp, Color(0xFFE5B85B).copy(alpha = 0.25f))
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(start = 4.dp, end = 12.dp, top = 40.dp, bottom = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            androidx.compose.material3.IconButton(onClick = viewModel::navigateBackToTabs) {
+                                                Icon(
+                                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                                    contentDescription = "Back",
+                                                    tint = MaterialTheme.colorScheme.onSurface
+                                                )
+                                            }
+                                            Text(
+                                                text = strings.navPdf,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                    }
+                                }
+                            ) { innerPdfPadding ->
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(top = innerPdfPadding.calculateTopPadding())
+                                ) {
+                                    PdfImportScreen(
+                                        state = state,
+                                        strings = strings,
+                                        onPickPdf = viewModel::importPdfFromUri,
+                                        onSetTargetTrack = viewModel::setPdfTargetTrack,
+                                        onSetTargetBankCategory = viewModel::setPdfTargetBankCategory,
+                                        onSetTargetAct = viewModel::setPdfTargetAct,
+                                        onToggleDraft = viewModel::toggleDraftSelected,
+                                        onUpdateDraft = viewModel::updateDraft,
+                                        onSaveSelected = viewModel::saveSelectedPdfDrafts,
+                                        onSetPasteText = viewModel::setBareActPasteText,
+                                        onSetAiCount = viewModel::setBareActAiCount,
+                                        onSetAiDifficulty = viewModel::setBareActAiDifficulty,
+                                        onUseLoadedPdfText = viewModel::useLoadedPdfTextForAi,
+                                        onGenerateFromBareAct = viewModel::generateMcqsFromBareAct,
+                                        onOpenSettingsForKey = viewModel::openSettingsForApiKey,
+                                        onClearAiError = viewModel::clearAiError
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     ActiveScreen.TABS -> {
                         AmbientTrackBackground {
                             Box(modifier = Modifier.fillMaxSize()) {
@@ -335,19 +411,21 @@ fun BarCouncilApp(viewModel: PrepViewModel) {
                                         )
                                     },
                                     topBar = {
-                                        AppTopBar(
-                                            strings = strings,
-                                            language = state.language,
-                                            darkMode = state.darkMode,
-                                            onToggleLanguage = viewModel::toggleLanguage,
-                                            onToggleDarkMode = viewModel::toggleDarkMode
-                                        )
+                                        if (state.currentTab != AppTab.HOME) {
+                                            AppTopBar(
+                                                strings = strings,
+                                                language = state.language,
+                                                darkMode = state.darkMode,
+                                                onToggleLanguage = viewModel::toggleLanguage,
+                                                onToggleDarkMode = viewModel::toggleDarkMode
+                                            )
+                                        }
                                     }
                                 ) { innerPadding ->
                                     Box(
                                         modifier = Modifier
                                             .fillMaxSize()
-                                            .padding(top = innerPadding.calculateTopPadding())
+                                            .padding(top = if (state.currentTab == AppTab.HOME) 0.dp else innerPadding.calculateTopPadding())
                                     ) {
                                         AnimatedContent(
                                             targetState = state.currentTab,
@@ -360,22 +438,32 @@ fun BarCouncilApp(viewModel: PrepViewModel) {
                                                 AppTab.HOME -> HomeScreen(
                                                     state = state,
                                                     strings = strings,
+                                                    onToggleLanguage = viewModel::toggleLanguage,
+                                                    onToggleDarkMode = viewModel::toggleDarkMode,
+                                                    onOpenProfileTab = { viewModel.selectTab(AppTab.ABOUT) },
+                                                    onOpenTrackSwitcher = { viewModel.setShowTrackSwitcherSheet(true) },
+                                                    onOpenBankTab = { viewModel.selectTab(AppTab.BANK) },
+                                                    onOpenExamsTab = { viewModel.selectTab(AppTab.EXAMS) },
+                                                    onOpenLawAi = viewModel::openLawAi,
+                                                    onOpenStudyMode = { viewModel.openStudyMode(null) },
+                                                    onOpenPdfNotes = viewModel::openPdfImportScreen,
+                                                    onOpenDailyGk = viewModel::openDailyGk,
+                                                    onOpenDailyGkQuiz = {
+                                                        viewModel.setDailyGkTab(com.example.model.DailyGkTab.QUIZ)
+                                                        viewModel.openDailyGk()
+                                                    },
+                                                    onOpenAutoSync = { viewModel.setShowAutoSyncSheet(true) },
+                                                    onStartFullMock = viewModel::quickStartFullMock
+                                                )
+
+                                                AppTab.BANK -> QuestionBankScreen(
+                                                    state = state,
+                                                    strings = strings,
                                                     onSelectTrack = viewModel::selectTrack,
                                                     onOpenMoreJobs = viewModel::openMoreJobsHub,
-                                                    onStartFullMock = viewModel::quickStartFullMock,
-                                                    onOpenExamsTab = { viewModel.selectTab(AppTab.EXAMS) },
-                                                    onOpenPdfTab = { viewModel.selectTab(AppTab.PDF_IMPORT) },
-                                                    onSyncCloud = { viewModel.syncBcsCloudBank(silentIfOffline = false) },
-                                                    onSetAutoAddCount = viewModel::setAutoAddCount,
-                                                    onSetAutoAddTarget = viewModel::setAutoAddTargetId,
-                                                    onSetAutoAddBankCategory = viewModel::setAutoAddBankCategory,
-                                                    onSetAutoAddDifficulty = viewModel::setAutoAddDifficulty,
-                                                    onAutoAddQuestions = { viewModel.autoFindAndAddQuestions() },
-                                                    onOpenSettingsForKey = viewModel::openSettingsForApiKey,
-                                                    onClearAiError = viewModel::clearAiError,
-                                                    onOpenLawAi = viewModel::openLawAi,
-                                                    onOpenDailyGk = viewModel::openDailyGk,
-                                                    onSelectAct = viewModel::quickOpenActExam
+                                                    onReadSubject = { actId -> viewModel.openStudyMode(actId) },
+                                                    onStartSubjectExam = viewModel::quickOpenActExam,
+                                                    onOpenAutoSync = { viewModel.setShowAutoSyncSheet(true) }
                                                 )
 
                                                 AppTab.EXAMS -> ExamsConfigScreen(
@@ -398,25 +486,6 @@ fun BarCouncilApp(viewModel: PrepViewModel) {
                                                     onDismissShortage = viewModel::dismissShortagePrompt,
                                                     onTakeRemaining = viewModel::takeRemainingUnseen,
                                                     onResetAndStart = viewModel::resetActsAndStart
-                                                )
-
-                                                AppTab.PDF_IMPORT -> PdfImportScreen(
-                                                    state = state,
-                                                    strings = strings,
-                                                    onPickPdf = viewModel::importPdfFromUri,
-                                                    onSetTargetTrack = viewModel::setPdfTargetTrack,
-                                                    onSetTargetBankCategory = viewModel::setPdfTargetBankCategory,
-                                                    onSetTargetAct = viewModel::setPdfTargetAct,
-                                                    onToggleDraft = viewModel::toggleDraftSelected,
-                                                    onUpdateDraft = viewModel::updateDraft,
-                                                    onSaveSelected = viewModel::saveSelectedPdfDrafts,
-                                                    onSetPasteText = viewModel::setBareActPasteText,
-                                                    onSetAiCount = viewModel::setBareActAiCount,
-                                                    onSetAiDifficulty = viewModel::setBareActAiDifficulty,
-                                                    onUseLoadedPdfText = viewModel::useLoadedPdfTextForAi,
-                                                    onGenerateFromBareAct = viewModel::generateMcqsFromBareAct,
-                                                    onOpenSettingsForKey = viewModel::openSettingsForApiKey,
-                                                    onClearAiError = viewModel::clearAiError
                                                 )
 
                                                 AppTab.HISTORY -> HistoryScreen(
@@ -460,8 +529,8 @@ fun BarCouncilApp(viewModel: PrepViewModel) {
                                     }
                                 }
 
-                                // Floating Sparkle Button for instant BD Law AI access (keeps bottom dock uncluttered)
-                                if (state.currentTab != AppTab.ABOUT) {
+                                // Floating Sparkle Button on secondary tabs (keeps Home dashboard clutter-free)
+                                if (state.currentTab != AppTab.ABOUT && state.currentTab != AppTab.HOME) {
                                     val fabGold = if (state.darkMode) Color(0xFFE5B85B) else Color(0xFFB37D1E)
                                     Surface(
                                         shape = RoundedCornerShape(18.dp),
@@ -531,6 +600,29 @@ fun BarCouncilApp(viewModel: PrepViewModel) {
                 onDismiss = viewModel::dismissUpdateDialog,
                 onBrowserFallbackAccepted = viewModel::markUpdateAccepted
             )
+
+            if (state.showTrackSwitcherSheet) {
+                TrackSwitcherBottomSheet(
+                    state = state,
+                    strings = strings,
+                    onSelectTrack = viewModel::selectTrack,
+                    onOpenMoreJobs = viewModel::openMoreJobsHub,
+                    onDismiss = { viewModel.setShowTrackSwitcherSheet(false) }
+                )
+            }
+
+            if (state.showAutoSyncSheet) {
+                AutoSyncBottomSheet(
+                    state = state,
+                    strings = strings,
+                    onSyncCloud = { viewModel.syncBcsCloudBank(silentIfOffline = false) },
+                    onSetAutoAddCount = viewModel::setAutoAddCount,
+                    onSetAutoAddDifficulty = viewModel::setAutoAddDifficulty,
+                    onAutoAddQuestions = { viewModel.autoFindAndAddQuestions() },
+                    onOpenSettingsForKey = viewModel::openSettingsForApiKey,
+                    onDismiss = { viewModel.setShowAutoSyncSheet(false) }
+                )
+            }
         }
     }
     }
