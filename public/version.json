@@ -1,7 +1,7 @@
 {
-  "version": "1.0.0",
-  "build": 0,
-  "tag": "v1.0.0",
-  "notes": "BD Bar Council & Job Prep baseline release",
+  "version": "1.0.26",
+  "build": 26,
+  "tag": "v1.0.26",
+  "notes": "Build #26 (2026-12-25 04:22 UTC)",
   "downloadUrl": "https://github.com/jadidvau/Bar-app/releases/latest/download/BD-Bar-Council-Prep.apk"
 }
