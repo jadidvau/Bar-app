@@ -122,5 +122,20 @@ jobs:
           tag_name: ${{ steps.version.outputs.tag_name }}
           name: BD Bar Council & Job Prep ${{ steps.version.outputs.tag_name }}
           body: ${{ steps.notes.outputs.body }}
-          files: BD-Bar-Council-Prep.apk
+          files: |
+            BD-Bar-Council-Prep.apk
+            public/version.json
           make_latest: true
+
+      - name: Commit updated public/version.json [skip ci]
+        if: github.event_name != 'pull_request'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -f public/version.json
+          if git diff --cached --quiet; then
+            echo "public/version.json unchanged."
+          else
+            git commit -m "chore: update public/version.json to ${{ steps.version.outputs.tag_name }} [skip ci]"
+            git push origin "HEAD:${{ github.ref_name }}" || echo "Warning: could not push public/version.json (non-fatal; release asset already uploaded)."
+          fi

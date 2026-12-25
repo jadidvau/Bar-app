@@ -38,9 +38,10 @@ object UpdateChecker {
         dismissedPublishedAt: String,
         manualCheck: Boolean
     ): UpdateCheckResult = withContext(Dispatchers.IO) {
-        // 1. Primary check: GitHub Releases API
+        // 1. Primary check: GitHub Releases API (strictly cache-busted & no-store)
+        val primaryUrl = "${AppVersion.RELEASES_LATEST_API_URL}?t=${System.currentTimeMillis()}"
         val primary = httpGet(
-            urlString = AppVersion.RELEASES_LATEST_API_URL,
+            urlString = primaryUrl,
             accept = "application/vnd.github+json"
         )
         var parsedInfo: AppUpdateInfo? = null
@@ -61,7 +62,7 @@ object UpdateChecker {
             }
         }
 
-        // 2. Fallback check: raw public/version.json (cache-busted) if API failed or returned 403/404
+        // 2. Fallback check: ONLY run raw public/version.json if the GitHub Releases API actually failed
         if (parsedInfo == null) {
             val cacheBustedUrl = "${AppVersion.VERSION_JSON_FALLBACK_URL}?t=${System.currentTimeMillis()}"
             when (val fallback = httpGet(urlString = cacheBustedUrl, accept = "application/json")) {
@@ -72,11 +73,10 @@ object UpdateChecker {
                     }
                 }
                 is FetchResult.HttpError -> {
-                    if (primary is FetchResult.HttpError) {
-                        // Prefer the clearest primary HTTP code message (e.g., 403 rate limit or 404 private/no release)
-                        primaryFailureReason = formatHttpError(primary.code)
+                    primaryFailureReason = if (primary is FetchResult.HttpError) {
+                        formatHttpError(primary.code)
                     } else {
-                        primaryFailureReason = formatHttpError(fallback.code)
+                        formatHttpError(fallback.code)
                     }
                 }
                 is FetchResult.NetworkError -> {
@@ -91,11 +91,12 @@ object UpdateChecker {
             primaryFailureReason ?: "Network error: check internet connection."
         )
 
+        // Strictly numeric semver tuple comparison (e.g., [1, 0, 25] > [1, 0, 24])
+        val semverCmp = compareSemverTuples(info.tagName, AppVersion.APP_VERSION)
         val remoteBuild = info.buildNumber.takeIf { it > 0 } ?: extractBuildFromTag(info.tagName)
-        val isSemverNewer = isNewerSemver(info.tagName, AppVersion.APP_VERSION)
-        val isBuildNewer = remoteBuild > 0 && AppVersion.APP_BUILD >= 0 && remoteBuild > AppVersion.APP_BUILD &&
-            !isOlderSemver(info.tagName, AppVersion.APP_VERSION)
-        val isVersionNewer = isSemverNewer || (AppVersion.APP_BUILD > 0 && isBuildNewer)
+        val isBuildNewer = semverCmp == 0 && remoteBuild > 0 && AppVersion.APP_BUILD >= 0 &&
+            remoteBuild > AppVersion.APP_BUILD
+        val isVersionNewer = semverCmp > 0 || (AppVersion.APP_BUILD > 0 && isBuildNewer)
 
         val isDifferentPublished = info.publishedAt.isNotBlank() && info.publishedAt != dismissedPublishedAt
         val isAlreadyDismissed = (info.tagName == dismissedTag && info.tagName != "latest") ||
@@ -171,40 +172,43 @@ object UpdateChecker {
     }
 
     private fun extractBuildFromTag(tag: String): Int {
-        val parts = extractSemverParts(tag) ?: return 0
+        val parts = extractSemverTuple(tag) ?: return 0
         return parts.getOrElse(2) { 0 }
     }
 
-    private fun isNewerSemver(remoteTag: String, currentVersion: String): Boolean {
-        val remoteParts = extractSemverParts(remoteTag) ?: return false
-        val currentParts = extractSemverParts(currentVersion) ?: return false
-        for (i in 0 until 3) {
+    /**
+     * Numeric semver tuple comparison:
+     * Returns > 0 if remote > current, 0 if equal, < 0 if remote < current.
+     * Example: compareSemverTuples("v1.0.25", "1.0.24") == 1.
+     */
+    internal fun compareSemverTuples(remoteTag: String, currentVersion: String): Int {
+        val remoteParts = extractSemverTuple(remoteTag) ?: return 0
+        val currentParts = extractSemverTuple(currentVersion) ?: return 0
+        val len = maxOf(remoteParts.size, currentParts.size, 3)
+        for (i in 0 until len) {
             val r = remoteParts.getOrElse(i) { 0 }
             val c = currentParts.getOrElse(i) { 0 }
-            if (r != c) return r > c
+            if (r != c) return r.compareTo(c)
         }
-        return false
+        return 0
     }
 
-    private fun isOlderSemver(remoteTag: String, currentVersion: String): Boolean {
-        val remoteParts = extractSemverParts(remoteTag) ?: return false
-        val currentParts = extractSemverParts(currentVersion) ?: return false
-        for (i in 0 until 3) {
-            val r = remoteParts.getOrElse(i) { 0 }
-            val c = currentParts.getOrElse(i) { 0 }
-            if (r != c) return r < c
+    private fun extractSemverTuple(raw: String): List<Int>? {
+        val cleaned = raw.trim()
+            .removePrefix("v")
+            .removePrefix("V")
+            .substringBefore('-')
+            .substringBefore('+')
+            .trim()
+        if (cleaned.isEmpty()) return null
+        val segments = cleaned.split('.')
+        if (segments.isEmpty() || segments.any { it.toIntOrNull() == null }) {
+            // Fallback regex for tags like "release-1.0.25"
+            val match = Regex("""(\d+)\.(\d+)(?:\.(\d+))?(?:\.(\d+))?""").find(raw) ?: return null
+            return match.groupValues.drop(1).filter { it.isNotEmpty() }.mapNotNull { it.toIntOrNull() }
+                .ifEmpty { null }
         }
-        return false
-    }
-
-    private fun extractSemverParts(raw: String): List<Int>? {
-        val cleaned = raw.trim().removePrefix("v").removePrefix("V")
-        val match = Regex("""^(\d+)\.(\d+)(?:\.(\d+))?""").find(cleaned) ?: return null
-        return listOf(
-            match.groupValues[1].toIntOrNull() ?: 0,
-            match.groupValues[2].toIntOrNull() ?: 0,
-            match.groupValues[3].toIntOrNull() ?: 0
-        )
+        return segments.map { it.toInt() }
     }
 
     private fun httpGet(urlString: String, accept: String): FetchResult {
@@ -215,7 +219,12 @@ object UpdateChecker {
                 connectTimeout = 10000
                 readTimeout = 12000
                 instanceFollowRedirects = true
+                useCaches = false
+                defaultUseCaches = false
                 setRequestProperty("Accept", accept)
+                setRequestProperty("Cache-Control", "no-cache, no-store, must-revalidate")
+                setRequestProperty("Pragma", "no-cache")
+                setRequestProperty("Expires", "0")
                 setRequestProperty("User-Agent", userAgent)
             }
             val code = conn.responseCode
