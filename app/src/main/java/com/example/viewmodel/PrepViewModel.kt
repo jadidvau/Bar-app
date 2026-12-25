@@ -8,6 +8,7 @@ import com.example.data.ActsRegistry
 import com.example.data.AiGenResult
 import com.example.data.AiProviderRouter
 import com.example.data.AiRawResult
+import com.example.data.AmbientWeatherSnapshot
 import com.example.data.ApiKeyTestResult
 import com.example.data.ApkUpdatePhase
 import com.example.data.ApkUpdateProgress
@@ -31,6 +32,7 @@ import com.example.data.QuestionBank
 import com.example.data.QuestionDeduplicator
 import com.example.data.UpdateCheckResult
 import com.example.data.UpdateChecker
+import com.example.data.WeatherLocationService
 import com.example.data.bank.BankQuestionBank
 import com.example.data.bank.BankRegistry
 import com.example.data.jobs.MoreJobsRegistry
@@ -65,6 +67,7 @@ import com.example.model.ParsedMcqDraft
 import com.example.model.PerformanceMode
 import com.example.model.ResultFilter
 import com.example.model.ShortagePrompt
+import com.example.model.ThemeMode
 import com.example.model.containsBanglaScript
 import com.example.model.isBoilerplateExplanation
 import com.example.model.sanitizeSourceLabel
@@ -82,6 +85,9 @@ import kotlin.math.roundToInt
 
 data class PrepUiState(
     val darkMode: Boolean = false,
+    val themeMode: ThemeMode = ThemeMode.AUTO,
+    val ambientWeather: AmbientWeatherSnapshot = AmbientWeatherSnapshot(),
+    val ambientWeatherLoading: Boolean = false,
     val language: AppLanguage = AppLanguage.EN,
     val currentTab: AppTab = AppTab.HOME,
     val activeScreen: ActiveScreen = ActiveScreen.TABS,
@@ -336,7 +342,9 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
         GeminiMcqGenerator.activeConfigProvider = { _uiState.value.aiProviderConfig }
 
         viewModelScope.launch {
-            val dark = storage.loadDarkMode()
+            val storedThemeMode = storage.loadThemeMode()
+            val cachedWeather = storage.loadAmbientWeather() ?: AmbientWeatherSnapshot()
+            val resolvedDark = resolveEffectiveDarkMode(storedThemeMode, cachedWeather, fallbackOsDark = null)
             val lang = storage.loadLanguage()
             val seen = storage.loadSeenQuestions()
             val seenFps = storage.loadSeenFingerprints()
@@ -397,7 +405,9 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
             val mergedPolice = mergeUniqueById(PoliceSiQuestionBank.starterQuestions, snapshot.policeSaved)
             _uiState.update {
                 it.copy(
-                    darkMode = dark,
+                    darkMode = resolvedDark,
+                    themeMode = storedThemeMode,
+                    ambientWeather = cachedWeather,
                     language = lang,
                     seenQuestionIds = seen,
                     seenFingerprints = seenFps,
@@ -453,6 +463,65 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
             val todayCached = snapshot.dailyGkArchive.firstOrNull { it.dateKey == todayKey }
             if (todayCached == null || todayCached.articles.isEmpty()) {
                 refreshDailyGk(manual = false)
+            }
+
+            // Refresh live ambient weather & sunrise/sunset if cache is stale or missing
+            if (!cachedWeather.isFresh) {
+                refreshAmbientWeather(force = false)
+            }
+        }
+    }
+
+    private var lastSystemDarkFallback: Boolean? = null
+
+    private fun resolveEffectiveDarkMode(
+        mode: ThemeMode,
+        weather: AmbientWeatherSnapshot,
+        fallbackOsDark: Boolean? = lastSystemDarkFallback
+    ): Boolean = when (mode) {
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+        ThemeMode.AUTO -> {
+            if (weather.isLive && weather.sunriseIso.isNotBlank() && weather.sunsetIso.isNotBlank()) {
+                !weather.resolveIsDayNow()
+            } else if (weather.isLive) {
+                !weather.isDay
+            } else {
+                fallbackOsDark ?: !weather.resolveIsDayNow()
+            }
+        }
+    }
+
+    fun syncSystemDarkMode(systemIsDark: Boolean) {
+        lastSystemDarkFallback = systemIsDark
+        val st = _uiState.value
+        if (st.themeMode == ThemeMode.AUTO) {
+            val effective = resolveEffectiveDarkMode(ThemeMode.AUTO, st.ambientWeather, systemIsDark)
+            if (effective != st.darkMode) {
+                _uiState.update { it.copy(darkMode = effective) }
+            }
+        }
+    }
+
+    fun refreshAmbientWeather(force: Boolean = false) {
+        val current = _uiState.value
+        if (current.ambientWeatherLoading) return
+        if (!force && current.ambientWeather.isFresh) return
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(ambientWeatherLoading = true) }
+            val updated = WeatherLocationService.fetchLiveWeather(
+                context = getApplication(),
+                fallback = current.ambientWeather
+            )
+            storage.saveAmbientWeather(updated)
+            _uiState.update { st ->
+                val effectiveDark = resolveEffectiveDarkMode(st.themeMode, updated)
+                st.copy(
+                    ambientWeather = updated,
+                    ambientWeatherLoading = false,
+                    darkMode = effectiveDark
+                )
             }
         }
     }
@@ -901,10 +970,31 @@ class PrepViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun setThemeMode(mode: ThemeMode, showFeedback: Boolean = false) {
+        storage.saveThemeMode(mode)
+        val effectiveDark = resolveEffectiveDarkMode(mode, _uiState.value.ambientWeather)
+        storage.saveDarkMode(effectiveDark)
+        val isBn = _uiState.value.language == AppLanguage.BN
+        val label = when (mode) {
+            ThemeMode.AUTO -> if (isBn) "থিম: অটো (সূর্যোদয়/সূর্যাস্ত)" else "Theme: Auto (Sunrise/Sunset)"
+            ThemeMode.LIGHT -> if (isBn) "থিম: লাইট মোড" else "Theme: Light"
+            ThemeMode.DARK -> if (isBn) "থিম: ডার্ক মোড" else "Theme: Dark"
+        }
+        _uiState.update {
+            it.copy(
+                themeMode = mode,
+                darkMode = effectiveDark,
+                statusMessage = if (showFeedback) label else it.statusMessage
+            )
+        }
+    }
+
+    fun cycleThemeMode() {
+        setThemeMode(_uiState.value.themeMode.next(), showFeedback = true)
+    }
+
     fun toggleDarkMode() {
-        val next = !_uiState.value.darkMode
-        storage.saveDarkMode(next)
-        _uiState.update { it.copy(darkMode = next) }
+        cycleThemeMode()
     }
 
     fun toggleLanguage() {

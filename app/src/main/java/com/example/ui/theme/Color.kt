@@ -2,101 +2,113 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Legacy & Core Brand Tokens (kept for full compatibility across screens)
-val LegalNavy = Color(0xFF0F2942)
-val LegalNavyDark = Color(0xFF070B14)
-val LegalNavyLight = Color(0xFF162440)
-val LegalNavyContainer = Color(0xFFE3ECF5)
+// Timeless Editorial Luxury Palette
+// Light Mode: Warm Alabaster Paper & Deep Charcoal Ink
+// Dark Mode: True Matte Obsidian-Graphite & Champagne Brass
+// Signature Accent: Muted Brushed Brass Gold (used with restraint)
 
-val BrassGold = Color(0xFFE5B85B)
-val BrassGoldLight = Color(0xFFF3D58D)
-val BrassGoldDark = Color(0xFFA67C2E)
-val BrassGoldContainer = Color(0xFFF6EFE0)
+val BrassGold = Color(0xFFB0893E)
+val BrassGoldChampagne = Color(0xFFD8B365)
+val BrassGoldLight = Color(0xFFE6C886)
+val BrassGoldDark = Color(0xFF8C6B2C)
+val BrassGoldContainer = Color(0xFFF1ECE1)
 
-// Bar Council (Obsidian & Royal Gold)
-val BarDarkBg = Color(0xFF070B14)
-val BarDarkSurface = Color(0xFF0E1525)
-val BarDarkSurfaceElevated = Color(0xFF151E33)
-val BarDarkHeroStart = Color(0xFF13203A)
-val BarDarkHeroEnd = Color(0xFF070B14)
-val BarAccentLight = Color(0xFFB37D1E)
-val BarAccentDark = Color(0xFFE5B85B)
-val BarGlowDark = Color(0xFFE5B85B)
+// Legacy aliases retained for full compatibility across screens
+val LegalNavy = Color(0xFF14171F)
+val LegalNavyDark = Color(0xFF0A0C10)
+val LegalNavyLight = Color(0xFF1B2334)
+val LegalNavyContainer = Color(0xFFEAE8E2)
 
-// BCS Preliminary (Midnight Pine & Emerald)
-val BcsDarkBg = Color(0xFF050E0C)
-val BcsDarkSurface = Color(0xFF0A1A16)
-val BcsDarkSurfaceElevated = Color(0xFF112621)
-val BcsDarkHeroStart = Color(0xFF0B2F27)
-val BcsDarkHeroEnd = Color(0xFF050E0C)
-val BcsAccentLight = Color(0xFF059669)
-val BcsAccentDark = Color(0xFF10B981)
-val BcsGlowDark = Color(0xFF14B8A6)
-
-// Bank Job (Deep Indigo & Electric Cyan)
-val BankDarkBg = Color(0xFF060A18)
-val BankDarkSurface = Color(0xFF0D1429)
-val BankDarkSurfaceElevated = Color(0xFF141F3D)
-val BankDarkHeroStart = Color(0xFF0F2250)
-val BankDarkHeroEnd = Color(0xFF060A18)
-val BankAccentLight = Color(0xFF0284C7)
-val BankAccentDark = Color(0xFF38BDF8)
-val BankGlowDark = Color(0xFF818CF8)
-
-// Police SI (Crimson / Amber-Navy)
-val PoliceDarkBg = Color(0xFF10070B)
-val PoliceDarkSurface = Color(0xFF1D0E14)
-val PoliceDarkSurfaceElevated = Color(0xFF2B141D)
-val PoliceDarkHeroStart = Color(0xFF4C1120)
-val PoliceDarkHeroEnd = Color(0xFF10070B)
-val PoliceAccentLight = Color(0xFFBE123C)
-val PoliceAccentDark = Color(0xFFF59E0B)
-val PoliceGlowDark = Color(0xFFFB7185)
-
-// Custom Jobs Hub (Royal Violet / Teal-Navy)
-val JobsDarkBg = Color(0xFF090714)
-val JobsDarkSurface = Color(0xFF130F28)
-val JobsDarkSurfaceElevated = Color(0xFF1D173D)
-val JobsDarkHeroStart = Color(0xFF2B1B63)
-val JobsDarkHeroEnd = Color(0xFF090714)
-val JobsAccentLight = Color(0xFF6D28D9)
-val JobsAccentDark = Color(0xFFA78BFA)
-val JobsGlowDark = Color(0xFF2DD4BF)
-
-// Semantic Status Colors
-val CorrectEmerald = Color(0xFF10B981)
-val CorrectEmeraldBgLight = Color(0xFFE6F7F1)
-val CorrectEmeraldBgDark = Color(0xFF0D2820)
-
-val WrongCrimson = Color(0xFFEF4444)
-val WrongCrimsonBgLight = Color(0xFFFEECEB)
-val WrongCrimsonBgDark = Color(0xFF331515)
-
-val WarningAmber = Color(0xFFF59E0B)
-val WarningAmberBgLight = Color(0xFFFEF3C7)
-val WarningAmberBgDark = Color(0xFF332308)
-
-// Neutral Surfaces - Light (Executive Porcelain)
-val LightBackground = Color(0xFFF4F6FA)
+// Editorial Light Neutrals (Warm Alabaster & Ink)
+val LightBackground = Color(0xFFF6F5F1)
 val LightSurface = Color(0xFFFFFFFF)
-val LightSurfaceVariant = Color(0xFFEBF0F7)
-val LightOutline = Color(0xFFD6DFEB)
-val LightOutlineSubtle = Color(0xFFE6ECF4)
-val LightTextPrimary = Color(0xFF0F172A)
-val LightTextSecondary = Color(0xFF475569)
+val LightSurfaceMuted = Color(0xFFEFECE6)
+val LightSurfaceVariant = Color(0xFFECEAE3)
+val LightOutline = Color(0xFFDAD6CC)
+val LightOutlineSubtle = Color(0xFFE6E3DC)
+val LightTextPrimary = Color(0xFF14171F)
+val LightTextSecondary = Color(0xFF666C7A)
+val LightInkIcon = Color(0xFF182032)
 
-// Neutral Surfaces - Dark (Executive Glassmorphism)
-val DarkBackground = Color(0xFF070B14)
-val DarkSurface = Color(0xFF0F172A)
-val DarkSurfaceVariant = Color(0xFF172236)
-val DarkOutline = Color(0xFF28354C)
-val DarkTextPrimary = Color(0xFFF8FAFC)
-val DarkTextSecondary = Color(0xFF94A3B8)
+// Editorial Dark Neutrals (Matte Graphite & Champagne)
+val DarkBackground = Color(0xFF0A0C10)
+val DarkSurface = Color(0xFF13161E)
+val DarkSurfaceElevated = Color(0xFF1C202B)
+val DarkSurfaceVariant = Color(0xFF191D26)
+val DarkOutline = Color(0xFF282E3B)
+val DarkOutlineSubtle = Color(0x12FFFFFF) // ~7% white hairline
+val DarkTextPrimary = Color(0xFFF4F4F5)
+val DarkTextSecondary = Color(0xFF8E95A5)
+val DarkIconGlyph = Color(0xFFE5E7EB)
 
-// Glass Helpers
-val GlassDarkFill = Color(0x0AFFFFFF)       // rgba(255,255,255,0.04)
-val GlassDarkFillStrong = Color(0x14FFFFFF) // rgba(255,255,255,0.08)
-val GlassDarkBorder = Color(0x14FFFFFF)     // rgba(255,255,255,0.08)
-val GlassDarkBorderBright = Color(0x28FFFFFF)
-val GlassLightFill = Color(0xF2FFFFFF)
-val GlassLightBorder = Color(0xFFE2E8F0)
+// Deep Matte Charcoal-Navy Hero Surface (identical refined focal card in both themes)
+val HeroMatteStart = Color(0xFF12161F)
+val HeroMatteMid = Color(0xFF171D2A)
+val HeroMatteEnd = Color(0xFF1B2334)
+
+// Track token compatibility (all unified under strict editorial restraint)
+val BarDarkBg = DarkBackground
+val BarDarkSurface = DarkSurface
+val BarDarkSurfaceElevated = DarkSurfaceElevated
+val BarDarkHeroStart = HeroMatteStart
+val BarDarkHeroEnd = HeroMatteEnd
+val BarAccentLight = BrassGold
+val BarAccentDark = BrassGoldChampagne
+val BarGlowDark = BrassGoldChampagne
+
+val BcsDarkBg = DarkBackground
+val BcsDarkSurface = DarkSurface
+val BcsDarkSurfaceElevated = DarkSurfaceElevated
+val BcsDarkHeroStart = HeroMatteStart
+val BcsDarkHeroEnd = HeroMatteEnd
+val BcsAccentLight = BrassGold
+val BcsAccentDark = BrassGoldChampagne
+val BcsGlowDark = Color(0xFF347C63)
+
+val BankDarkBg = DarkBackground
+val BankDarkSurface = DarkSurface
+val BankDarkSurfaceElevated = DarkSurfaceElevated
+val BankDarkHeroStart = HeroMatteStart
+val BankDarkHeroEnd = HeroMatteEnd
+val BankAccentLight = BrassGold
+val BankAccentDark = BrassGoldChampagne
+val BankGlowDark = Color(0xFF566B8A)
+
+val PoliceDarkBg = DarkBackground
+val PoliceDarkSurface = DarkSurface
+val PoliceDarkSurfaceElevated = DarkSurfaceElevated
+val PoliceDarkHeroStart = HeroMatteStart
+val PoliceDarkHeroEnd = HeroMatteEnd
+val PoliceAccentLight = BrassGold
+val PoliceAccentDark = BrassGoldChampagne
+val PoliceGlowDark = Color(0xFF8F6B4E)
+
+val JobsDarkBg = DarkBackground
+val JobsDarkSurface = DarkSurface
+val JobsDarkSurfaceElevated = DarkSurfaceElevated
+val JobsDarkHeroStart = HeroMatteStart
+val JobsDarkHeroEnd = HeroMatteEnd
+val JobsAccentLight = BrassGold
+val JobsAccentDark = BrassGoldChampagne
+val JobsGlowDark = Color(0xFF6B7280)
+
+// Restrained Semantic Status Colors
+val CorrectEmerald = Color(0xFF1E7F5C)
+val CorrectEmeraldBgLight = Color(0xFFEAF4F0)
+val CorrectEmeraldBgDark = Color(0xFF11231C)
+
+val WrongCrimson = Color(0xFFB83A3A)
+val WrongCrimsonBgLight = Color(0xFFF9ECEC)
+val WrongCrimsonBgDark = Color(0xFF281517)
+
+val WarningAmber = Color(0xFFB0893E)
+val WarningAmberBgLight = Color(0xFFF7F1E3)
+val WarningAmberBgDark = Color(0xFF241D11)
+
+// Glass / Hairline Helpers
+val GlassDarkFill = Color(0xFF13161E)
+val GlassDarkFillStrong = Color(0xFF1C202B)
+val GlassDarkBorder = Color(0x12FFFFFF)
+val GlassDarkBorderBright = Color(0x24FFFFFF)
+val GlassLightFill = Color(0xFFFFFFFF)
+val GlassLightBorder = Color(0xFFE6E3DC)

@@ -26,6 +26,7 @@ import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Quiz
+import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Gavel
@@ -60,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.UiStrings
 import com.example.model.AppLanguage
 import com.example.model.AppTab
+import com.example.model.ThemeMode
 import com.example.ui.theme.BrassGold
 import com.example.ui.theme.LegalNavyDark
 import com.example.ui.theme.LocalTrackPalette
@@ -95,7 +97,8 @@ fun AppTopBar(
     darkMode: Boolean,
     onToggleLanguage: () -> Unit,
     onToggleDarkMode: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    themeMode: ThemeMode = ThemeMode.AUTO
 ) {
     val palette = LocalTrackPalette.current
     val headerBg by animateColorAsState(
@@ -165,15 +168,19 @@ fun AppTopBar(
                     modifier = Modifier.testTag("header_theme_toggle")
                 ) {
                     Icon(
-                        imageVector = if (darkMode) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                        contentDescription = if (darkMode) strings.lightMode else strings.darkMode,
-                        tint = if (darkMode) palette.accent else MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(22.dp)
+                        imageVector = when (themeMode) {
+                            ThemeMode.AUTO -> Icons.Rounded.BrightnessAuto
+                            ThemeMode.LIGHT -> Icons.Rounded.LightMode
+                            ThemeMode.DARK -> Icons.Rounded.DarkMode
+                        },
+                        contentDescription = "Theme: ${themeMode.name}",
+                        tint = if (themeMode == ThemeMode.AUTO || darkMode) palette.accent else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(21.dp)
                     )
                 }
             }
             HorizontalDivider(
-                color = if (palette.isDark) Color.White.copy(alpha = 0.08f) else Color(0xFFE2E8F0)
+                color = if (palette.isDark) Color(0x12FFFFFF) else Color(0xFFE6E3DC)
             )
         }
     }

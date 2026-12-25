@@ -988,4 +988,20 @@ class AppStorage(private val context: Context) {
     fun saveUserDisplayName(name: String) {
         prefs.edit().putString("user_display_name", name.trim()).apply()
     }
+
+    // Auto / Light / Dark Theme Mode (defaults to AUTO)
+    fun loadThemeMode(): com.example.model.ThemeMode =
+        com.example.model.ThemeMode.fromId(prefs.getString("theme_mode", com.example.model.ThemeMode.AUTO.id))
+
+    fun saveThemeMode(mode: com.example.model.ThemeMode) {
+        prefs.edit().putString("theme_mode", mode.id).apply()
+    }
+
+    // 30-min cached Ambient Weather & Location snapshot
+    fun loadAmbientWeather(): AmbientWeatherSnapshot? =
+        AmbientWeatherSnapshot.fromJsonString(prefs.getString("ambient_weather_json", null))
+
+    fun saveAmbientWeather(snapshot: AmbientWeatherSnapshot) {
+        prefs.edit().putString("ambient_weather_json", snapshot.toJsonString()).apply()
+    }
 }

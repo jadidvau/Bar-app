@@ -50,6 +50,23 @@ enum class PerformanceMode(val id: String) {
     }
 }
 
+enum class ThemeMode(val id: String) {
+    AUTO("auto"),
+    LIGHT("light"),
+    DARK("dark");
+
+    fun next(): ThemeMode = when (this) {
+        AUTO -> LIGHT
+        LIGHT -> DARK
+        DARK -> AUTO
+    }
+
+    companion object {
+        fun fromId(raw: String?): ThemeMode =
+            entries.firstOrNull { it.id == raw } ?: AUTO
+    }
+}
+
 fun String.containsBanglaScript(): Boolean {
     if (isEmpty()) return false
     val bnCount = count { it in '\u0980'..'\u09FF' }

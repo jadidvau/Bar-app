@@ -5,7 +5,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -31,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.CloudSync
@@ -59,7 +59,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -67,42 +66,41 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.R
 import com.example.data.UiStrings
 import com.example.model.ExamTrack
+import com.example.model.ThemeMode
+import com.example.ui.components.AmbientWeatherStrip
 import com.example.ui.components.AppLogo
 import com.example.ui.components.GlassCard
-import com.example.ui.components.ShimmerBox
 import com.example.ui.components.springBounce
+import com.example.ui.theme.BrassGold
+import com.example.ui.theme.BrassGoldChampagne
 import com.example.ui.theme.CorrectEmerald
+import com.example.ui.theme.DarkIconGlyph
+import com.example.ui.theme.DarkSurfaceElevated
+import com.example.ui.theme.HeroMatteEnd
+import com.example.ui.theme.HeroMatteMid
+import com.example.ui.theme.HeroMatteStart
+import com.example.ui.theme.LightInkIcon
+import com.example.ui.theme.LightOutlineSubtle
+import com.example.ui.theme.LightSurfaceMuted
 import com.example.ui.theme.LocalTrackPalette
 import com.example.viewmodel.PrepUiState
-
-private val RoyalGold = Color(0xFFE5B85B)
-private val TrackEmerald = Color(0xFF10B981)
-private val BankCyan = Color(0xFF38BDF8)
-private val SoftViolet = Color(0xFFA78BFA)
-private val WarmAmber = Color(0xFFF59E0B)
-private val RoseCoral = Color(0xFFFB7185)
-private val TealAccent = Color(0xFF2DD4BF)
 
 private data class GridFeatureTile(
     val id: String,
     val labelEn: String,
     val labelBn: String,
     val icon: ImageVector,
-    val tint: Color,
     val badge: String? = null,
+    val badgeColor: Color = BrassGold,
+    val badgeTextColor: Color = Color.White,
     val onClick: () -> Unit
 )
 
@@ -112,6 +110,7 @@ fun HomeScreen(
     strings: UiStrings,
     onToggleLanguage: () -> Unit,
     onToggleDarkMode: () -> Unit,
+    onRefreshWeather: () -> Unit = {},
     onOpenProfileTab: () -> Unit,
     onOpenTrackSwitcher: () -> Unit,
     onOpenBankTab: () -> Unit,
@@ -126,6 +125,7 @@ fun HomeScreen(
 ) {
     val palette = LocalTrackPalette.current
     val isBn = strings.isBn
+    val brass = if (palette.isDark) BrassGoldChampagne else BrassGold
 
     val activeTotal = state.activeQuestions.size
     val activeUnseen = state.activeTotalUnseen
@@ -134,51 +134,68 @@ fun HomeScreen(
     val masteryPct = (masteryFraction * 100).toInt()
     val animatedProgress by animateFloatAsState(
         targetValue = masteryFraction,
-        animationSpec = tween(durationMillis = 550, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing),
         label = "homeMasteryProgress"
     )
 
+    // Unified monochrome editorial tiles — ONLY tiny restrained brass/emerald badges
     val row1 = listOf(
-        GridFeatureTile("bank", "Question Bank", "প্রশ্নব্যাংক", Icons.Rounded.LibraryBooks, RoyalGold, null, onOpenBankTab),
-        GridFeatureTile("practice", "Practice", "প্র্যাকটিস", Icons.Rounded.Quiz, BankCyan, null, onOpenExamsTab),
-        GridFeatureTile("tracks", "My Tracks", "আমার প্রস্তুতি", Icons.Rounded.GridView, SoftViolet, null, onOpenTrackSwitcher),
-        GridFeatureTile("law_ai", "Law AI", "আইন AI", Icons.Rounded.AutoAwesome, WarmAmber, "AI", onOpenLawAi)
+        GridFeatureTile("bank", "Question Bank", "প্রশ্নব্যাংক", Icons.Rounded.LibraryBooks, onClick = onOpenBankTab),
+        GridFeatureTile("practice", "Practice", "প্র্যাকটিস", Icons.Rounded.Quiz, onClick = onOpenExamsTab),
+        GridFeatureTile("tracks", "My Tracks", "আমার প্রস্তুতি", Icons.Rounded.GridView, onClick = onOpenTrackSwitcher),
+        GridFeatureTile(
+            id = "law_ai",
+            labelEn = "Law AI",
+            labelBn = "আইন AI",
+            icon = Icons.Rounded.AutoAwesome,
+            badge = "AI",
+            badgeColor = if (palette.isDark) BrassGoldChampagne else BrassGold,
+            badgeTextColor = if (palette.isDark) Color(0xFF14110A) else Color.White,
+            onClick = onOpenLawAi
+        )
     )
     val row2 = listOf(
-        GridFeatureTile("study", "Study Mode", "প্রশ্ন পড়ুন", Icons.Rounded.MenuBook, TealAccent, null, onOpenStudyMode),
-        GridFeatureTile("pdf", "PDF & Notes", "PDF ও নোট", Icons.Rounded.Description, RoseCoral, null, onOpenPdfNotes),
+        GridFeatureTile("study", "Study Mode", "প্রশ্ন পড়ুন", Icons.Rounded.MenuBook, onClick = onOpenStudyMode),
+        GridFeatureTile("pdf", "PDF & Notes", "PDF ও নোট", Icons.Rounded.Description, onClick = onOpenPdfNotes),
         GridFeatureTile(
-            "daily_gk",
-            "Daily GK",
-            "দৈনিক GK",
-            Icons.Rounded.Newspaper,
-            TrackEmerald,
-            if (state.todayGkCount > 0) "${state.todayGkCount}" else "LIVE",
-            onOpenDailyGk
+            id = "daily_gk",
+            labelEn = "Daily GK",
+            labelBn = "দৈনিক GK",
+            icon = Icons.Rounded.Newspaper,
+            badge = if (state.todayGkCount > 0) "${state.todayGkCount}" else "LIVE",
+            badgeColor = CorrectEmerald,
+            badgeTextColor = Color.White,
+            onClick = onOpenDailyGk
         ),
-        GridFeatureTile("sync", "Auto-Sync", "অটো-সিঙ্ক", Icons.Rounded.CloudSync, Color(0xFF60A5FA), null, onOpenAutoSync)
+        GridFeatureTile("sync", "Auto-Sync", "অটো-সিঙ্ক", Icons.Rounded.CloudSync, onClick = onOpenAutoSync)
     )
 
     val trackShortLabel = when (state.activeTrack) {
-        ExamTrack.BAR_COUNCIL -> if (isBn) "বার কাউন্সিল • BCS • ব্যাংক" else "Bar Council • BCS • Bank"
-        ExamTrack.BCS_PRELIM -> if (isBn) "বিসিএস প্রিলি (${state.bcsQuestions.size})" else "BCS Prelim (${state.bcsQuestions.size})"
-        ExamTrack.BANK_JOB -> if (isBn) "ব্যাংক জব (${state.bankQuestions.size})" else "Bank Job (${state.bankQuestions.size})"
+        ExamTrack.BAR_COUNCIL -> if (isBn) "বার • BCS • ব্যাংক" else "Bar • BCS • Bank"
+        ExamTrack.BCS_PRELIM -> if (isBn) "বিসিএস (${state.bcsQuestions.size})" else "BCS (${state.bcsQuestions.size})"
+        ExamTrack.BANK_JOB -> if (isBn) "ব্যাংক (${state.bankQuestions.size})" else "Bank (${state.bankQuestions.size})"
         ExamTrack.POLICE_SI -> if (isBn) "পুলিশ SI (${state.policeSiQuestions.size})" else "Police SI (${state.policeSiQuestions.size})"
         ExamTrack.CUSTOM_JOBS -> if (isBn) state.activeCustomJobTrack.shortBn else state.activeCustomJobTrack.shortEn
     }
 
     val heroTitle = when (state.activeTrack) {
-        ExamTrack.BAR_COUNCIL -> if (isBn) "বার কাউন্সিল ও বিসিএস পূর্ণাঙ্গ মক" else "Full Bar Council & BCS Non-Repeating Mock"
-        ExamTrack.BCS_PRELIM -> if (isBn) "পূর্ণাঙ্গ বিসিএস প্রিলি মক টেস্ট" else "Full BCS Prelim Non-Repeating Mock"
-        ExamTrack.BANK_JOB -> if (isBn) "ব্যাংক জব প্রিলি মক টেস্ট" else "Bank Job Full Mock Challenge"
-        ExamTrack.POLICE_SI -> if (isBn) "পুলিশ SI স্পেশাল মক টেস্ট" else "Police SI Special Mock Exam"
-        ExamTrack.CUSTOM_JOBS -> if (isBn) "${state.activeCustomJobTrack.shortBn} মক টেস্ট" else "${state.activeCustomJobTrack.nameEn} Mock Exam"
+        ExamTrack.BAR_COUNCIL -> if (isBn) "বার কাউন্সিল ও বিসিএস\nপূর্ণাঙ্গ মক টেস্ট" else "Bar Council & BCS\nFull Mock Exam"
+        ExamTrack.BCS_PRELIM -> if (isBn) "পূর্ণাঙ্গ বিসিএস প্রিলি\nনন-রিপিটিং মক" else "BCS Prelim\nNon-Repeating Mock"
+        ExamTrack.BANK_JOB -> if (isBn) "ব্যাংক জব প্রিলি\nপূর্ণাঙ্গ মক" else "Bank Job Prelim\nFull Mock Challenge"
+        ExamTrack.POLICE_SI -> if (isBn) "পুলিশ SI স্পেশাল\nমক পরীক্ষা" else "Police SI Special\nMock Examination"
+        ExamTrack.CUSTOM_JOBS -> if (isBn) "${state.activeCustomJobTrack.shortBn}\nমক পরীক্ষা" else "${state.activeCustomJobTrack.nameEn}\nMock Exam"
     }
 
     val heroMeta = if (isBn) {
-        "${state.allQuestions.size} আইন • ${state.bcsQuestions.size} BCS • লাইভ দৈনিক GK"
+        "${state.allQuestions.size} আইন  ·  ${state.bcsQuestions.size} BCS  ·  দৈনিক GK"
     } else {
-        "${state.allQuestions.size} Law • ${state.bcsQuestions.size} BCS • Live Daily GK"
+        "${state.allQuestions.size} Law  ·  ${state.bcsQuestions.size} BCS  ·  Live Daily GK"
+    }
+
+    val themeModeBadgeText = when (state.themeMode) {
+        ThemeMode.AUTO -> "A"
+        ThemeMode.LIGHT -> null
+        ThemeMode.DARK -> null
     }
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -187,38 +204,41 @@ fun HomeScreen(
                 .fillMaxSize()
                 .widthIn(max = 680.dp)
                 .statusBarsPadding(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 108.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 108.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // 1. Clean Top Profile & Streak Header
+            // 0. Razor-thin Live Ambient Date + Location + Weather Micro-Widget
+            item {
+                AmbientWeatherStrip(
+                    weather = state.ambientWeather,
+                    isLoading = state.ambientWeatherLoading,
+                    isBn = isBn,
+                    onRefresh = onRefreshWeather
+                )
+            }
+
+            // 1. Editorial Header (non-truncating neutral title + restrained controls)
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    // Left: Official Gold Shield App Logo + Neutral App Title (or User Greeting) + Track Subtitle
                     Row(
                         modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(11.dp)
                     ) {
                         Box(
                             modifier = Modifier
                                 .size(48.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .shadow(
-                                    elevation = 6.dp,
-                                    shape = RoundedCornerShape(14.dp),
-                                    ambientColor = RoyalGold.copy(alpha = 0.42f),
-                                    spotColor = RoyalGold.copy(alpha = 0.42f)
-                                )
+                                .clip(RoundedCornerShape(13.dp))
                                 .clickable(onClick = onOpenProfileTab)
                                 .testTag("home_profile_avatar"),
                             contentAlignment = Alignment.Center
                         ) {
                             AppLogo(
-                                size = 46.dp,
+                                size = 42.dp,
                                 animatedGlow = false,
                                 useRasterHighDetail = true
                             )
@@ -228,14 +248,17 @@ fun HomeScreen(
                             val headerTitle = if (state.userDisplayName.isNotBlank()) {
                                 if (isBn) "হ্যালো, ${state.userDisplayName}" else "Hello, ${state.userDisplayName}"
                             } else {
-                                if (isBn) "বিডি বার কাউন্সিল প্রস্তুতি" else "BD Bar Council Prep"
+                                if (isBn) "বার ও জব প্রস্তুতি" else "Bar & Job Prep"
                             }
                             Text(
                                 text = headerTitle,
-                                style = MaterialTheme.typography.titleMedium,
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    letterSpacing = (-0.2).sp
+                                ),
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
+                                softWrap = false,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.testTag("home_header_title")
                             )
@@ -252,50 +275,54 @@ fun HomeScreen(
                                 Text(
                                     text = trackShortLabel,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = palette.accent,
-                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontWeight = FontWeight.Medium,
                                     maxLines = 1,
+                                    softWrap = false,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Icon(
                                     imageVector = Icons.Rounded.KeyboardArrowDown,
                                     contentDescription = "Switch track",
-                                    tint = palette.accent,
+                                    tint = brass,
                                     modifier = Modifier.size(15.dp)
                                 )
                             }
                         }
                     }
 
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
 
-                    // Right: Daily Streak Pill + Language Toggle + Theme Icon
+                    // Right: Restrained Streak Pill + Lang Toggle + 3-State Theme (Auto / Light / Dark)
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Surface(
                             shape = CircleShape,
-                            color = WarmAmber.copy(alpha = if (palette.isDark) 0.16f else 0.14f),
-                            border = BorderStroke(1.dp, WarmAmber.copy(alpha = 0.45f)),
+                            color = if (palette.isDark) DarkSurfaceElevated else LightSurfaceMuted,
+                            border = BorderStroke(
+                                1.dp,
+                                if (palette.isDark) Color(0x14FFFFFF) else LightOutlineSubtle
+                            ),
                             modifier = Modifier.testTag("home_streak_pill")
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.LocalFireDepartment,
                                     contentDescription = "Daily study streak",
-                                    tint = WarmAmber,
-                                    modifier = Modifier.size(15.dp)
+                                    tint = brass,
+                                    modifier = Modifier.size(14.dp)
                                 )
                                 Text(
                                     text = "${state.studyStreakCount}",
                                     style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = if (palette.isDark) Color(0xFFFCD34D) else Color(0xFFB45309)
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
                         }
@@ -305,15 +332,18 @@ fun HomeScreen(
                             modifier = Modifier.testTag("home_lang_toggle")
                         ) {
                             Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = if (palette.isDark) Color.White.copy(alpha = 0.08f) else Color(0xFFEAEFF6),
-                                border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.28f))
+                                shape = RoundedCornerShape(7.dp),
+                                color = if (palette.isDark) DarkSurfaceElevated else LightSurfaceMuted,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (palette.isDark) Color(0x14FFFFFF) else LightOutlineSubtle
+                                )
                             ) {
                                 Text(
                                     text = if (isBn) "EN" else "বাং",
                                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                    fontWeight = FontWeight.Bold,
-                                    color = palette.accent,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
                                 )
                             }
@@ -323,26 +353,50 @@ fun HomeScreen(
                             onClick = onToggleDarkMode,
                             modifier = Modifier.testTag("home_theme_toggle")
                         ) {
-                            Icon(
-                                imageVector = if (state.darkMode) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                                contentDescription = "Toggle theme",
-                                tint = if (state.darkMode) RoyalGold else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(21.dp)
-                            )
+                            Box(contentAlignment = Alignment.BottomEnd) {
+                                Icon(
+                                    imageVector = when (state.themeMode) {
+                                        ThemeMode.AUTO -> Icons.Rounded.BrightnessAuto
+                                        ThemeMode.LIGHT -> Icons.Rounded.LightMode
+                                        ThemeMode.DARK -> Icons.Rounded.DarkMode
+                                    },
+                                    contentDescription = "Theme mode: ${state.themeMode.name}",
+                                    tint = if (state.themeMode == ThemeMode.AUTO || palette.isDark) {
+                                        brass
+                                    } else {
+                                        LightInkIcon
+                                    },
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                if (themeModeBadgeText != null) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = brass
+                                    ) {
+                                        Text(
+                                            text = themeModeBadgeText,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 6.5.sp),
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = if (palette.isDark) Color(0xFF14110A) else Color.White,
+                                            modifier = Modifier.padding(horizontal = 2.5.dp, vertical = 0.dp)
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
 
-            // 2. Signature 4×2 Interactive Feature Icon Grid
+            // 2. Unified Monochrome Editorial 4×2 Feature Grid
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         row1.forEach { tile ->
-                            FeatureSquircleTile(
+                            EditorialSquircleTile(
                                 tile = tile,
                                 isBn = isBn,
                                 isDark = palette.isDark,
@@ -355,7 +409,7 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         row2.forEach { tile ->
-                            FeatureSquircleTile(
+                            EditorialSquircleTile(
                                 tile = tile,
                                 isBn = isBn,
                                 isDark = palette.isDark,
@@ -366,16 +420,16 @@ fun HomeScreen(
                 }
             }
 
-            // 3. Single Sleek Featured Hero Banner with subtle gold geometric shield/scales motif
+            // 3. Refined Matte Charcoal-Navy Hero Mock Card
             item {
                 val ctaInteraction = remember { MutableInteractionSource() }
                 val ctaPressed by ctaInteraction.collectIsPressedAsState()
 
                 Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = palette.heroStart,
-                    border = BorderStroke(1.2.dp, RoyalGold.copy(alpha = if (palette.isDark) 0.42f else 0.48f)),
-                    shadowElevation = if (palette.isDark) 10.dp else 8.dp,
+                    shape = RoundedCornerShape(22.dp),
+                    color = HeroMatteStart,
+                    border = BorderStroke(1.dp, Color(0x38D8B365)),
+                    shadowElevation = if (palette.isDark) 0.dp else 4.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Box(modifier = Modifier.fillMaxWidth()) {
@@ -384,133 +438,109 @@ fun HomeScreen(
                                 .matchParentSize()
                                 .background(
                                     Brush.linearGradient(
-                                        colors = listOf(
-                                            palette.heroStart,
-                                            palette.heroMid,
-                                            palette.heroEnd
-                                        )
+                                        colors = listOf(HeroMatteStart, HeroMatteMid, HeroMatteEnd)
                                     )
                                 )
                         )
-                        // Subtle top-right radial sheen
-                        Box(
-                            modifier = Modifier
-                                .matchParentSize()
-                                .background(
-                                    Brush.radialGradient(
-                                        colors = listOf(
-                                            palette.accent.copy(alpha = 0.24f),
-                                            Color.Transparent
-                                        ),
-                                        center = Offset(900f, 40f),
-                                        radius = 480f
-                                    )
-                                )
-                        )
-                        // Minimal gold geometric shield & scales motif on the right
+
+                        // Delicate geometric line-art crest on the right
                         Canvas(
                             modifier = Modifier
                                 .matchParentSize()
                                 .align(Alignment.CenterEnd)
                         ) {
-                            val cx = size.width * 0.86f
+                            val cx = size.width * 0.85f
                             val cy = size.height * 0.50f
-                            val r = size.height * 0.36f
-                            val goldStroke = RoyalGold.copy(alpha = 0.16f)
+                            val r = size.height * 0.34f
+                            val fineLine = BrassGoldChampagne.copy(alpha = 0.14f)
 
-                            // Concentric subtle rings
-                            drawCircle(color = goldStroke, radius = r * 1.25f, center = Offset(cx, cy), style = Stroke(width = 2f))
-                            drawCircle(color = RoyalGold.copy(alpha = 0.10f), radius = r * 1.65f, center = Offset(cx, cy), style = Stroke(width = 1.5f))
+                            drawCircle(color = fineLine, radius = r * 1.18f, center = Offset(cx, cy), style = Stroke(width = 1.2f))
+                            drawCircle(color = BrassGoldChampagne.copy(alpha = 0.08f), radius = r * 1.56f, center = Offset(cx, cy), style = Stroke(width = 1f))
 
-                            // Clean minimalist shield path
                             val shield = Path().apply {
-                                moveTo(cx, cy - r * 0.78f)
-                                lineTo(cx + r * 0.62f, cy - r * 0.46f)
-                                lineTo(cx + r * 0.52f, cy + r * 0.22f)
-                                lineTo(cx, cy + r * 0.78f)
-                                lineTo(cx - r * 0.52f, cy + r * 0.22f)
-                                lineTo(cx - r * 0.62f, cy - r * 0.46f)
+                                moveTo(cx, cy - r * 0.74f)
+                                lineTo(cx + r * 0.58f, cy - r * 0.44f)
+                                lineTo(cx + r * 0.48f, cy + r * 0.22f)
+                                lineTo(cx, cy + r * 0.74f)
+                                lineTo(cx - r * 0.48f, cy + r * 0.22f)
+                                lineTo(cx - r * 0.58f, cy - r * 0.44f)
                                 close()
                             }
-                            drawPath(shield, color = RoyalGold.copy(alpha = 0.08f))
-                            drawPath(shield, color = RoyalGold.copy(alpha = 0.30f), style = Stroke(width = 3f))
-
-                            // Simple balance cross-bar inside shield
+                            drawPath(shield, color = BrassGoldChampagne.copy(alpha = 0.26f), style = Stroke(width = 1.6f))
                             drawLine(
-                                color = RoyalGold.copy(alpha = 0.42f),
-                                start = Offset(cx, cy - r * 0.38f),
-                                end = Offset(cx, cy + r * 0.34f),
-                                strokeWidth = 3f,
+                                color = BrassGoldChampagne.copy(alpha = 0.30f),
+                                start = Offset(cx, cy - r * 0.36f),
+                                end = Offset(cx, cy + r * 0.32f),
+                                strokeWidth = 1.6f,
                                 cap = StrokeCap.Round
                             )
                             drawLine(
-                                color = RoyalGold.copy(alpha = 0.42f),
-                                start = Offset(cx - r * 0.30f, cy - r * 0.16f),
-                                end = Offset(cx + r * 0.30f, cy - r * 0.16f),
-                                strokeWidth = 3f,
+                                color = BrassGoldChampagne.copy(alpha = 0.30f),
+                                start = Offset(cx - r * 0.28f, cy - r * 0.16f),
+                                end = Offset(cx + r * 0.28f, cy - r * 0.16f),
+                                strokeWidth = 1.6f,
                                 cap = StrokeCap.Round
                             )
                         }
 
                         Column(
                             modifier = Modifier
-                                .fillMaxWidth(0.78f)
-                                .padding(horizontal = 20.dp, vertical = 20.dp),
+                                .fillMaxWidth(0.76f)
+                                .padding(horizontal = 22.dp, vertical = 22.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = RoyalGold.copy(alpha = 0.20f),
-                                border = BorderStroke(1.dp, RoyalGold.copy(alpha = 0.45f))
-                            ) {
-                                Text(
-                                    text = if (isBn) "নন-রিপিটিং মক ইঞ্জিন" else "NON-REPEATING MOCK",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
-                                    fontWeight = FontWeight.Bold,
-                                    color = RoyalGold,
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
-                                )
-                            }
+                            Text(
+                                text = if (isBn) "নন-রিপিটিং মক ইঞ্জিন" else "NON-REPEATING MOCK ENGINE",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 10.sp,
+                                    letterSpacing = 1.1.sp
+                                ),
+                                fontWeight = FontWeight.SemiBold,
+                                color = BrassGoldChampagne
+                            )
 
                             Text(
                                 text = heroTitle,
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Color.White,
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    letterSpacing = (-0.3).sp
+                                ),
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFFF4F4F5),
                                 lineHeight = 27.sp
                             )
 
                             Text(
                                 text = heroMeta,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color.White.copy(alpha = 0.78f)
+                                color = Color(0xFFA7B0C0)
                             )
 
-                            Spacer(modifier = Modifier.height(2.dp))
+                            Spacer(modifier = Modifier.height(4.dp))
 
                             Button(
                                 onClick = onStartFullMock,
                                 interactionSource = ctaInteraction,
-                                shape = CircleShape,
+                                shape = RoundedCornerShape(12.dp),
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = RoyalGold,
-                                    contentColor = Color(0xFF120E04)
+                                    containerColor = BrassGoldChampagne,
+                                    contentColor = Color(0xFF14110A)
                                 ),
-                                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+                                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
                                 modifier = Modifier
                                     .height(48.dp)
-                                    .springBounce(ctaPressed, 0.94f)
+                                    .springBounce(ctaPressed, 0.95f)
                                     .testTag("home_start_mock_cta")
                             ) {
                                 Text(
-                                    text = if (isBn) "মক দিন" else "Start Mock",
-                                    fontWeight = FontWeight.ExtraBold
+                                    text = if (isBn) "মক শুরু করুন" else "Start Mock",
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.1.sp
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                                     contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(17.dp)
                                 )
                             }
                         }
@@ -518,7 +548,7 @@ fun HomeScreen(
                 }
             }
 
-            // 4. Interactive "Your Prep Journey" Progress Card
+            // 4. Editorial "Your Prep Journey" Card with Two-Tone Brushed Gold Bar
             item {
                 val completedSteps = listOf(
                     state.journeyDailyGkDone,
@@ -527,15 +557,14 @@ fun HomeScreen(
                 ).count { it }
 
                 GlassCard(
-                    shape = RoundedCornerShape(22.dp),
-                    borderColor = palette.accent.copy(alpha = 0.34f),
+                    shape = RoundedCornerShape(20.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                            .padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -545,42 +574,49 @@ fun HomeScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = if (isBn) "আপনার প্রস্তুতি যাত্রা" else "Your Prep Journey",
-                                    style = MaterialTheme.typography.titleMedium,
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        letterSpacing = (-0.2).sp
+                                    ),
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
                                     text = if (isBn) {
-                                        "$masteryPct% সম্পন্ন • চালিয়ে যান!"
+                                        "$masteryPct% সম্পন্ন · চালিয়ে যান"
                                     } else {
-                                        "$masteryPct% completed • Keep going!"
+                                        "$masteryPct% completed · Steady progress"
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             Surface(
-                                shape = CircleShape,
-                                color = palette.accentSoft,
-                                border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.40f))
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (palette.isDark) DarkSurfaceElevated else LightSurfaceMuted,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (palette.isDark) Color(0x14FFFFFF) else LightOutlineSubtle
+                                )
                             ) {
                                 Text(
-                                    text = "$completedSteps/3",
+                                    text = "$completedSteps / 3",
                                     style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = palette.accent,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = brass,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                 )
                             }
                         }
 
-                        // Smooth gradient mastery progress bar
+                        // Single sleek two-tone brushed gold progress bar on neutral track
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(10.dp)
+                                .height(6.dp)
                                 .clip(CircleShape)
-                                .background(if (palette.isDark) Color.White.copy(alpha = 0.09f) else Color(0xFFE2E8F0))
+                                .background(
+                                    if (palette.isDark) Color(0xFF222631) else Color(0xFFEAE7E0)
+                                )
                         ) {
                             Box(
                                 modifier = Modifier
@@ -589,7 +625,7 @@ fun HomeScreen(
                                     .clip(CircleShape)
                                     .background(
                                         Brush.horizontalGradient(
-                                            colors = listOf(RoyalGold, TrackEmerald, BankCyan)
+                                            colors = listOf(BrassGold, BrassGoldChampagne)
                                         )
                                     )
                             )
@@ -599,7 +635,7 @@ fun HomeScreen(
                             JourneyActionRow(
                                 label = if (isBn) "আজকের দৈনিক GK কুইজ দিন" else "Take Today's Daily GK Quiz",
                                 completed = state.journeyDailyGkDone,
-                                accent = TrackEmerald,
+                                brass = brass,
                                 isDark = palette.isDark,
                                 onClick = onOpenDailyGkQuiz,
                                 testTag = "journey_daily_gk"
@@ -607,7 +643,7 @@ fun HomeScreen(
                             JourneyActionRow(
                                 label = if (isBn) "BD Law AI-তে একটি ধারা জিজ্ঞাসা করুন" else "Ask a Section in BD Law AI",
                                 completed = state.journeyLawAiDone,
-                                accent = RoyalGold,
+                                brass = brass,
                                 isDark = palette.isDark,
                                 onClick = onOpenLawAi,
                                 testTag = "journey_law_ai"
@@ -615,7 +651,7 @@ fun HomeScreen(
                             JourneyActionRow(
                                 label = if (isBn) "১টি পূর্ণাঙ্গ মক পরীক্ষা সম্পন্ন করুন" else "Complete 1 Full Mock Exam",
                                 completed = state.journeyFullMockDone,
-                                accent = BankCyan,
+                                brass = brass,
                                 isDark = palette.isDark,
                                 onClick = onOpenExamsTab,
                                 testTag = "journey_full_mock"
@@ -629,7 +665,7 @@ fun HomeScreen(
 }
 
 @Composable
-private fun FeatureSquircleTile(
+private fun EditorialSquircleTile(
     tile: GridFeatureTile,
     isBn: Boolean,
     isDark: Boolean,
@@ -638,49 +674,40 @@ private fun FeatureSquircleTile(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
 
+    val surfaceBg = if (isDark) DarkSurfaceElevated else Color(0xFFFFFFFF)
+    val borderColor = if (isDark) Color(0x12FFFFFF) else LightOutlineSubtle
+    val glyphColor = if (isDark) DarkIconGlyph else LightInkIcon
+
     Column(
         modifier = modifier
-            .springBounce(pressed, 0.92f)
-            .clip(RoundedCornerShape(16.dp))
+            .springBounce(pressed, 0.95f)
+            .clip(RoundedCornerShape(14.dp))
             .clickable(
                 interactionSource = interaction,
-                indication = androidx.compose.material3.ripple(color = tile.tint),
+                indication = androidx.compose.material3.ripple(
+                    color = if (isDark) BrassGoldChampagne else BrassGold
+                ),
                 onClick = tile.onClick
             )
             .padding(vertical = 4.dp)
             .testTag("home_grid_${tile.id}"),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(7.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Box(contentAlignment = Alignment.TopEnd) {
             Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = tile.tint.copy(alpha = if (isDark) 0.16f else 0.12f),
-                border = BorderStroke(
-                    1.dp,
-                    tile.tint.copy(alpha = if (isDark) 0.42f else 0.34f)
-                ),
-                modifier = Modifier
-                    .size(56.dp)
-                    .shadow(
-                        elevation = if (isDark) 6.dp else 3.dp,
-                        shape = RoundedCornerShape(18.dp),
-                        ambientColor = tile.tint.copy(alpha = 0.25f),
-                        spotColor = tile.tint.copy(alpha = 0.20f)
-                    )
+                shape = RoundedCornerShape(16.dp),
+                color = surfaceBg,
+                border = BorderStroke(1.dp, borderColor),
+                shadowElevation = if (isDark) 0.dp else 0.75.dp,
+                modifier = Modifier.size(56.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    ShimmerBox(
-                        baseColor = Color.Transparent,
-                        highlightColor = tile.tint.copy(alpha = 0.08f),
-                        durationMs = 3600,
-                        modifier = Modifier.fillMaxSize()
-                    )
                     Icon(
                         imageVector = tile.icon,
                         contentDescription = if (isBn) tile.labelBn else tile.labelEn,
-                        tint = tile.tint,
-                        modifier = Modifier.size(25.dp)
+                        tint = glyphColor,
+                        modifier = Modifier.size(23.dp)
                     )
                 }
             }
@@ -688,14 +715,17 @@ private fun FeatureSquircleTile(
             if (!tile.badge.isNullOrBlank()) {
                 Surface(
                     shape = CircleShape,
-                    color = tile.tint,
-                    modifier = Modifier.padding(top = 0.dp, end = 0.dp)
+                    color = tile.badgeColor,
+                    border = BorderStroke(
+                        1.5.dp,
+                        if (isDark) Color(0xFF0A0C10) else Color(0xFFF6F5F1)
+                    )
                 ) {
                     Text(
                         text = tile.badge,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color(0xFF06131C),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
+                        fontWeight = FontWeight.Bold,
+                        color = tile.badgeTextColor,
                         modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                     )
                 }
@@ -708,7 +738,7 @@ private fun FeatureSquircleTile(
                 fontSize = 11.sp,
                 lineHeight = 13.5.sp
             ),
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center,
             maxLines = 2
@@ -720,43 +750,43 @@ private fun FeatureSquircleTile(
 private fun JourneyActionRow(
     label: String,
     completed: Boolean,
-    accent: Color,
+    brass: Color,
     isDark: Boolean,
     onClick: () -> Unit,
     testTag: String
 ) {
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = if (completed) {
-            CorrectEmerald.copy(alpha = if (isDark) 0.12f else 0.09f)
-        } else if (isDark) {
-            Color.White.copy(alpha = 0.045f)
-        } else {
-            Color(0xFFF3F6FA)
-        },
+        shape = RoundedCornerShape(12.dp),
+        color = if (isDark) Color(0xFF191D26) else Color(0xFFF8F7F4),
         border = BorderStroke(
             1.dp,
-            if (completed) CorrectEmerald.copy(alpha = 0.40f) else accent.copy(alpha = 0.22f)
+            if (completed) {
+                CorrectEmerald.copy(alpha = 0.32f)
+            } else if (isDark) {
+                Color(0x10FFFFFF)
+            } else {
+                LightOutlineSubtle
+            }
         ),
         modifier = Modifier
             .fillMaxWidth()
             .height(48.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
             .testTag(testTag)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 12.dp),
+                .padding(horizontal = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Icon(
                 imageVector = if (completed) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
                 contentDescription = null,
-                tint = if (completed) CorrectEmerald else accent,
-                modifier = Modifier.size(20.dp)
+                tint = if (completed) CorrectEmerald else brass,
+                modifier = Modifier.size(19.dp)
             )
             Text(
                 text = label,
@@ -770,7 +800,7 @@ private fun JourneyActionRow(
             Icon(
                 imageVector = Icons.Rounded.ChevronRight,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                 modifier = Modifier.size(18.dp)
             )
         }

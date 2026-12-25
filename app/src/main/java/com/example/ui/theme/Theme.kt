@@ -34,186 +34,46 @@ data class TrackPalette(
     val dockSurface: Color
 )
 
-private fun rawPaletteFor(track: ExamTrack, dark: Boolean): TrackPalette = when (track) {
-    ExamTrack.BAR_COUNCIL -> if (dark) {
-        TrackPalette(
-            track = track,
-            isDark = true,
-            background = BarDarkBg,
-            glassSurface = Color(0xFF0E1525),
-            glassSurfaceElevated = Color(0xFF162038),
-            glassBorder = Color(0x22E5B85B),
-            accent = BarAccentDark,
-            accentSoft = BarAccentDark.copy(alpha = 0.14f),
-            accentOnAccent = Color(0xFF120E04),
-            secondaryGlow = Color(0xFF3B82F6),
-            heroStart = BarDarkHeroStart,
-            heroMid = Color(0xFF0F1A2E),
-            heroEnd = BarDarkHeroEnd,
-            dockSurface = Color(0xE60B1120)
-        )
-    } else {
-        TrackPalette(
-            track = track,
-            isDark = false,
-            background = LightBackground,
-            glassSurface = GlassLightFill,
-            glassSurfaceElevated = Color.White,
-            glassBorder = Color(0xFFE2DFD5),
-            accent = BarAccentLight,
-            accentSoft = Color(0xFFFAF2E1),
-            accentOnAccent = Color.White,
-            secondaryGlow = Color(0xFFE5B85B),
-            heroStart = Color(0xFF0F2942),
-            heroMid = Color(0xFF163759),
-            heroEnd = Color(0xFF081424),
-            dockSurface = Color(0xF5FFFFFF)
-        )
-    }
-
-    ExamTrack.BCS_PRELIM -> if (dark) {
-        TrackPalette(
-            track = track,
-            isDark = true,
-            background = BcsDarkBg,
-            glassSurface = Color(0xFF0A1A16),
-            glassSurfaceElevated = Color(0xFF112A24),
-            glassBorder = Color(0x2610B981),
-            accent = BcsAccentDark,
-            accentSoft = BcsAccentDark.copy(alpha = 0.15f),
-            accentOnAccent = Color(0xFF031A12),
-            secondaryGlow = BcsGlowDark,
-            heroStart = BcsDarkHeroStart,
-            heroMid = Color(0xFF09221D),
-            heroEnd = BcsDarkHeroEnd,
-            dockSurface = Color(0xE6071411)
-        )
-    } else {
-        TrackPalette(
-            track = track,
-            isDark = false,
-            background = LightBackground,
-            glassSurface = GlassLightFill,
-            glassSurfaceElevated = Color.White,
-            glassBorder = Color(0xFFD5E6DF),
-            accent = BcsAccentLight,
-            accentSoft = Color(0xFFE6F7F1),
-            accentOnAccent = Color.White,
-            secondaryGlow = Color(0xFF14B8A6),
-            heroStart = Color(0xFF064E3B),
-            heroMid = Color(0xFF0B5D4A),
-            heroEnd = Color(0xFF042620),
-            dockSurface = Color(0xF5FFFFFF)
-        )
-    }
-
-    ExamTrack.BANK_JOB -> if (dark) {
-        TrackPalette(
-            track = track,
-            isDark = true,
-            background = BankDarkBg,
-            glassSurface = Color(0xFF0C1428),
-            glassSurfaceElevated = Color(0xFF13203E),
-            glassBorder = Color(0x2838BDF8),
-            accent = BankAccentDark,
-            accentSoft = BankAccentDark.copy(alpha = 0.15f),
-            accentOnAccent = Color(0xFF031424),
-            secondaryGlow = BankGlowDark,
-            heroStart = BankDarkHeroStart,
-            heroMid = Color(0xFF0C1B3D),
-            heroEnd = BankDarkHeroEnd,
-            dockSurface = Color(0xE6080E21)
-        )
-    } else {
-        TrackPalette(
-            track = track,
-            isDark = false,
-            background = LightBackground,
-            glassSurface = GlassLightFill,
-            glassSurfaceElevated = Color.White,
-            glassBorder = Color(0xFFD4E4F2),
-            accent = BankAccentLight,
-            accentSoft = Color(0xFFE0F2FE),
-            accentOnAccent = Color.White,
-            secondaryGlow = Color(0xFF6366F1),
-            heroStart = Color(0xFF0C2D6B),
-            heroMid = Color(0xFF0F3B82),
-            heroEnd = Color(0xFF071633),
-            dockSurface = Color(0xF5FFFFFF)
-        )
-    }
-
-    ExamTrack.POLICE_SI -> if (dark) {
-        TrackPalette(
-            track = track,
-            isDark = true,
-            background = PoliceDarkBg,
-            glassSurface = PoliceDarkSurface,
-            glassSurfaceElevated = PoliceDarkSurfaceElevated,
-            glassBorder = Color(0x2CF59E0B),
-            accent = PoliceAccentDark,
-            accentSoft = PoliceAccentDark.copy(alpha = 0.16f),
-            accentOnAccent = Color(0xFF1A0D02),
-            secondaryGlow = PoliceGlowDark,
-            heroStart = PoliceDarkHeroStart,
-            heroMid = Color(0xFF2B0B14),
-            heroEnd = PoliceDarkHeroEnd,
-            dockSurface = Color(0xE614080D)
-        )
-    } else {
-        TrackPalette(
-            track = track,
-            isDark = false,
-            background = LightBackground,
-            glassSurface = GlassLightFill,
-            glassSurfaceElevated = Color.White,
-            glassBorder = Color(0xFFF0D5DC),
-            accent = PoliceAccentLight,
-            accentSoft = Color(0xFFFFE4E6),
-            accentOnAccent = Color.White,
-            secondaryGlow = Color(0xFFF59E0B),
-            heroStart = Color(0xFF7F1D1D),
-            heroMid = Color(0xFF4C1120),
-            heroEnd = Color(0xFF1A0810),
-            dockSurface = Color(0xF5FFFFFF)
-        )
-    }
-
-    ExamTrack.CUSTOM_JOBS -> if (dark) {
-        TrackPalette(
-            track = track,
-            isDark = true,
-            background = JobsDarkBg,
-            glassSurface = JobsDarkSurface,
-            glassSurfaceElevated = JobsDarkSurfaceElevated,
-            glassBorder = Color(0x2AA78BFA),
-            accent = JobsAccentDark,
-            accentSoft = JobsAccentDark.copy(alpha = 0.16f),
-            accentOnAccent = Color(0xFF100728),
-            secondaryGlow = JobsGlowDark,
-            heroStart = JobsDarkHeroStart,
-            heroMid = Color(0xFF1A1142),
-            heroEnd = JobsDarkHeroEnd,
-            dockSurface = Color(0xE60D091E)
-        )
-    } else {
-        TrackPalette(
-            track = track,
-            isDark = false,
-            background = LightBackground,
-            glassSurface = GlassLightFill,
-            glassSurfaceElevated = Color.White,
-            glassBorder = Color(0xFFDFD6F7),
-            accent = JobsAccentLight,
-            accentSoft = Color(0xFFEDE9FE),
-            accentOnAccent = Color.White,
-            secondaryGlow = Color(0xFF14B8A6),
-            heroStart = Color(0xFF3B1D8F),
-            heroMid = Color(0xFF2B1B63),
-            heroEnd = Color(0xFF110A29),
-            dockSurface = Color(0xF5FFFFFF)
-        )
-    }
+/**
+ * Unified boutique-agency editorial palette across all tracks:
+ * - Light: Warm Alabaster Paper (#F6F5F1), pure white cards (#FFFFFF), #E6E3DC hairline, Ink (#14171F), Brass (#B0893E)
+ * - Dark: Matte Graphite (#0A0C10), #13161E cards, 7% white hairline, Champagne (#D8B365)
+ * Only subtle semantic badge/tag contrast differentiates tracks without rainbow clutter.
+ */
+private fun rawPaletteFor(track: ExamTrack, dark: Boolean): TrackPalette = if (dark) {
+    TrackPalette(
+        track = track,
+        isDark = true,
+        background = DarkBackground,
+        glassSurface = DarkSurface,
+        glassSurfaceElevated = DarkSurfaceElevated,
+        glassBorder = DarkOutlineSubtle,
+        accent = BrassGoldChampagne,
+        accentSoft = BrassGoldChampagne.copy(alpha = 0.13f),
+        accentOnAccent = Color(0xFF14110A),
+        secondaryGlow = Color(0xFF282E3B),
+        heroStart = HeroMatteStart,
+        heroMid = HeroMatteMid,
+        heroEnd = HeroMatteEnd,
+        dockSurface = Color(0xF011141B)
+    )
+} else {
+    TrackPalette(
+        track = track,
+        isDark = false,
+        background = LightBackground,
+        glassSurface = LightSurface,
+        glassSurfaceElevated = LightSurfaceMuted,
+        glassBorder = LightOutlineSubtle,
+        accent = BrassGold,
+        accentSoft = BrassGoldContainer,
+        accentOnAccent = Color(0xFFFFFFFF),
+        secondaryGlow = Color(0xFFEAE6DD),
+        heroStart = HeroMatteStart,
+        heroMid = HeroMatteMid,
+        heroEnd = HeroMatteEnd,
+        dockSurface = Color(0xF5FFFFFF)
+    )
 }
 
 val LocalTrackPalette = staticCompositionLocalOf {
@@ -221,10 +81,10 @@ val LocalTrackPalette = staticCompositionLocalOf {
 }
 
 private val AppShapes = Shapes(
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(22.dp),
-    extraLarge = RoundedCornerShape(28.dp)
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(14.dp),
+    large = RoundedCornerShape(20.dp),
+    extraLarge = RoundedCornerShape(26.dp)
 )
 
 @Composable
@@ -235,7 +95,7 @@ fun BarCouncilTheme(
     content: @Composable () -> Unit
 ) {
     val target = rawPaletteFor(activeTrack, darkTheme)
-    val animSpec = tween<Color>(durationMillis = 420)
+    val animSpec = tween<Color>(durationMillis = 360)
 
     val bg by animateColorAsState(target.background, animSpec, label = "themeBg")
     val glass by animateColorAsState(target.glassSurface, animSpec, label = "themeGlass")
@@ -270,49 +130,37 @@ fun BarCouncilTheme(
         darkColorScheme(
             primary = accent,
             onPrimary = target.accentOnAccent,
-            primaryContainer = glassElev,
+            primaryContainer = DarkSurfaceElevated,
             onPrimaryContainer = DarkTextPrimary,
-            secondary = glow,
-            onSecondary = Color(0xFF06101B),
+            secondary = BrassGold,
+            onSecondary = Color(0xFF14110A),
             secondaryContainer = accentSoft,
-            onSecondaryContainer = accent,
+            onSecondaryContainer = BrassGoldChampagne,
             tertiary = CorrectEmerald,
-            onTertiary = Color(0xFF041C14),
-            error = Color(0xFFF87171),
-            onError = Color(0xFF2D0A06),
+            onTertiary = Color(0xFFF4F4F5),
+            error = Color(0xFFD96B6B),
+            onError = Color(0xFF260B0B),
             errorContainer = WrongCrimsonBgDark,
-            onErrorContainer = Color(0xFFFFD1CE),
+            onErrorContainer = Color(0xFFF5C9C9),
             background = bg,
             onBackground = DarkTextPrimary,
             surface = glass,
             onSurface = DarkTextPrimary,
-            surfaceVariant = glassElev,
+            surfaceVariant = DarkSurfaceVariant,
             onSurfaceVariant = DarkTextSecondary,
-            outline = Color(0xFF2A3950),
-            outlineVariant = Color(0x18FFFFFF)
+            outline = DarkOutline,
+            outlineVariant = DarkOutlineSubtle
         )
     } else {
         lightColorScheme(
-            primary = when (activeTrack) {
-                ExamTrack.BAR_COUNCIL -> LegalNavy
-                ExamTrack.BCS_PRELIM -> Color(0xFF065F46)
-                ExamTrack.BANK_JOB -> Color(0xFF0C4A6E)
-                ExamTrack.POLICE_SI -> Color(0xFF881337)
-                ExamTrack.CUSTOM_JOBS -> Color(0xFF4C1D95)
-            },
+            primary = LightInkIcon,
             onPrimary = Color.White,
-            primaryContainer = accentSoft,
+            primaryContainer = BrassGoldContainer,
             onPrimaryContainer = LightTextPrimary,
-            secondary = accent,
+            secondary = BrassGold,
             onSecondary = Color.White,
-            secondaryContainer = accentSoft,
-            onSecondaryContainer = when (activeTrack) {
-                ExamTrack.BAR_COUNCIL -> Color(0xFF6B4C12)
-                ExamTrack.BCS_PRELIM -> Color(0xFF065F46)
-                ExamTrack.BANK_JOB -> Color(0xFF075985)
-                ExamTrack.POLICE_SI -> Color(0xFF9F1239)
-                ExamTrack.CUSTOM_JOBS -> Color(0xFF5B21B6)
-            },
+            secondaryContainer = BrassGoldContainer,
+            onSecondaryContainer = Color(0xFF5D461C),
             tertiary = CorrectEmerald,
             onTertiary = Color.White,
             error = WrongCrimson,

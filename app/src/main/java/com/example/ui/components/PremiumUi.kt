@@ -122,9 +122,9 @@ fun openExternalUrl(context: Context, url: String) {
 }
 
 /**
- * Tactile spring scale press feedback reminiscent of iOS / Linear / Duolingo controls.
+ * Tactile, taut Apple-like damped spring press feedback (GPU-composited scale, zero gimmick bounce).
  */
-fun Modifier.springBounce(pressed: Boolean, pressedScale: Float = 0.96f): Modifier = composed {
+fun Modifier.springBounce(pressed: Boolean, pressedScale: Float = 0.95f): Modifier = composed {
     val perfMode = LocalPerformanceMode.current
     if (perfMode == PerformanceMode.BATTERY_SAVER) {
         return@composed this
@@ -132,8 +132,8 @@ fun Modifier.springBounce(pressed: Boolean, pressedScale: Float = 0.96f): Modifi
     val scale by animateFloatAsState(
         targetValue = if (pressed) pressedScale else 1f,
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
+            dampingRatio = 0.86f,
+            stiffness = 420f
         ),
         label = "springBounce"
     )
@@ -144,7 +144,8 @@ fun Modifier.springBounce(pressed: Boolean, pressedScale: Float = 0.96f): Modifi
 }
 
 /**
- * Ambient radial gradient blobs behind the app content that cross-fade smoothly with the active track.
+ * Calm editorial canvas (Warm Alabaster Paper in Light, Matte Graphite in Dark) with ultra-subtle
+ * ambient top luminance — zero neon blobs or rainbow glows.
  */
 @Composable
 fun AmbientTrackBackground(
@@ -152,23 +153,6 @@ fun AmbientTrackBackground(
     content: @Composable BoxScope.() -> Unit
 ) {
     val palette = LocalTrackPalette.current
-    val perfMode = LocalPerformanceMode.current
-    val drift: Float = if (perfMode == PerformanceMode.BATTERY_SAVER) {
-        0.35f
-    } else {
-        val infinite = rememberInfiniteTransition(label = "ambientBreath")
-        val animated by infinite.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(if (perfMode == PerformanceMode.ULTRA_SMOOTH) 6000 else 8000, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "ambientDrift"
-        )
-        animated
-    }
-
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -177,50 +161,33 @@ fun AmbientTrackBackground(
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
-            val blobAlpha = if (palette.isDark) 0.22f else 0.14f
-            val secondaryAlpha = if (palette.isDark) 0.14f else 0.08f
-
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(palette.accent.copy(alpha = blobAlpha), Color.Transparent),
-                    center = Offset(w * (0.85f - 0.08f * drift), h * (0.08f + 0.04f * drift)),
-                    radius = w * 0.85f
-                ),
-                center = Offset(w * (0.85f - 0.08f * drift), h * (0.08f + 0.04f * drift)),
-                radius = w * 0.85f
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(palette.secondaryGlow.copy(alpha = secondaryAlpha), Color.Transparent),
-                    center = Offset(w * (0.12f + 0.06f * drift), h * (0.28f - 0.05f * drift)),
-                    radius = w * 0.75f
-                ),
-                center = Offset(w * (0.12f + 0.06f * drift), h * (0.28f - 0.05f * drift)),
-                radius = w * 0.75f
-            )
-            if (palette.isDark) {
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(palette.accent.copy(alpha = 0.08f), Color.Transparent),
-                        center = Offset(w * 0.5f, h * 0.92f),
-                        radius = w * 0.7f
-                    ),
-                    center = Offset(w * 0.5f, h * 0.92f),
-                    radius = w * 0.7f
-                )
+            val sheenColor = if (palette.isDark) {
+                Color.White.copy(alpha = 0.025f)
+            } else {
+                Color.White.copy(alpha = 0.55f)
             }
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(sheenColor, Color.Transparent),
+                    center = Offset(w * 0.5f, -h * 0.04f),
+                    radius = w * 0.95f
+                ),
+                center = Offset(w * 0.5f, -h * 0.04f),
+                radius = w * 0.95f
+            )
         }
         content()
     }
 }
 
 /**
- * Animated Executive Glassmorphism Card with optional tactile spring press.
+ * Editorial Hairline Card — pure alabaster-white surface with #E6E3DC hairline in light mode,
+ * matte #13161E surface with 7% white hairline in dark mode, whisper-soft neutral shadow.
  */
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
-    shape: RoundedCornerShape = RoundedCornerShape(20.dp),
+    shape: RoundedCornerShape = RoundedCornerShape(18.dp),
     borderColor: Color? = null,
     onClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit
@@ -228,13 +195,13 @@ fun GlassCard(
     val palette = LocalTrackPalette.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val strokeColor = borderColor ?: if (palette.isDark) Color(0x18FFFFFF) else Color(0xFFE2E8F0)
+    val strokeColor = borderColor ?: palette.glassBorder
 
     Surface(
         shape = shape,
         color = palette.glassSurface,
         border = BorderStroke(1.dp, strokeColor),
-        shadowElevation = if (palette.isDark) 0.dp else 4.dp,
+        shadowElevation = if (palette.isDark) 0.dp else 1.5.dp,
         modifier = modifier
             .then(if (onClick != null) Modifier.springBounce(pressed, 0.975f) else Modifier)
             .clip(shape)
@@ -248,26 +215,7 @@ fun GlassCard(
                 } else Modifier
             )
     ) {
-        Box(
-            modifier = Modifier.background(
-                if (palette.isDark) {
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = 0.055f),
-                            Color.Transparent
-                        )
-                    )
-                } else {
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color.White,
-                            palette.glassSurface
-                        )
-                    )
-                }
-            ),
-            content = content
-        )
+        Box(content = content)
     }
 }
 
@@ -485,22 +433,22 @@ fun FloatingGlassBottomDock(
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            shape = RoundedCornerShape(30.dp),
+            shape = RoundedCornerShape(28.dp),
             color = palette.dockSurface,
             border = BorderStroke(
                 1.dp,
-                if (palette.isDark) palette.accent.copy(alpha = 0.28f) else Color(0xFFDDE4EE)
+                if (palette.isDark) Color(0x14FFFFFF) else Color(0xFFE6E3DC)
             ),
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 520.dp)
                 .shadow(
-                    elevation = if (palette.isDark) 18.dp else 14.dp,
-                    shape = RoundedCornerShape(30.dp),
-                    ambientColor = palette.accent.copy(alpha = 0.25f),
-                    spotColor = if (palette.isDark) Color.Black else palette.accent.copy(alpha = 0.18f)
+                    elevation = if (palette.isDark) 12.dp else 6.dp,
+                    shape = RoundedCornerShape(28.dp),
+                    ambientColor = Color.Black.copy(alpha = if (palette.isDark) 0.45f else 0.08f),
+                    spotColor = Color.Black.copy(alpha = if (palette.isDark) 0.45f else 0.08f)
                 )
-                .height(66.dp)
+                .height(64.dp)
         ) {
             BoxWithConstraints(
                 modifier = Modifier
@@ -511,27 +459,22 @@ fun FloatingGlassBottomDock(
                 val pillOffset by animateDpAsState(
                     targetValue = tabWidth * selectedIndex,
                     animationSpec = spring(
-                        dampingRatio = 0.72f,
-                        stiffness = Spring.StiffnessMediumLow
+                        dampingRatio = 0.86f,
+                        stiffness = 420f
                     ),
                     label = "bottomNavPill"
                 )
 
-                // Sliding active pill
+                // Restrained sliding active pill
                 Box(
                     modifier = Modifier
                         .offset(x = pillOffset)
                         .width(tabWidth)
                         .fillMaxHeight()
                         .padding(horizontal = 2.dp)
-                        .clip(RoundedCornerShape(24.dp))
+                        .clip(RoundedCornerShape(22.dp))
                         .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    palette.accent.copy(alpha = if (palette.isDark) 0.26f else 0.20f),
-                                    palette.accent.copy(alpha = if (palette.isDark) 0.12f else 0.10f)
-                                )
-                            )
+                            if (palette.isDark) Color(0xFF1C202B) else Color(0xFFEFECE6)
                         )
                 )
 
@@ -540,12 +483,12 @@ fun FloatingGlassBottomDock(
                         val selected = currentTab == tab
                         val tint by animateColorAsState(
                             targetValue = if (selected) palette.accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                            animationSpec = tween(220),
+                            animationSpec = tween(180),
                             label = "dockTint_${tab.name}"
                         )
                         val iconScale by animateFloatAsState(
-                            targetValue = if (selected) 1.08f else 0.94f,
-                            animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium),
+                            targetValue = if (selected) 1.04f else 0.96f,
+                            animationSpec = spring(dampingRatio = 0.86f, stiffness = 420f),
                             label = "dockScale_${tab.name}"
                         )
 
@@ -741,24 +684,9 @@ fun BrandedSplashOverlay(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(Color(0xFF0A1426), Color(0xFF070B14))
-                    )
-                ),
+                .background(Color(0xFF0A0C10)),
             contentAlignment = Alignment.Center
         ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(palette.accent.copy(alpha = 0.24f), Color.Transparent),
-                        center = Offset(size.width / 2f, size.height * 0.44f),
-                        radius = size.width * 0.65f
-                    ),
-                    center = Offset(size.width / 2f, size.height * 0.44f),
-                    radius = size.width * 0.65f
-                )
-            }
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -766,20 +694,20 @@ fun BrandedSplashOverlay(
             ) {
                 AppLogo(
                     size = 92.dp,
-                    animatedGlow = true,
+                    animatedGlow = false,
                     useRasterHighDetail = true
                 )
                 Text(
                     text = strings.appName,
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White,
+                    color = Color(0xFFF4F4F5),
                     textAlign = TextAlign.Center
                 )
                 Text(
                     text = strings.appSubtitle,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = Color(0xFFE5B85B),
+                    color = Color(0xFFD8B365),
                     textAlign = TextAlign.Center
                 )
             }
@@ -795,12 +723,12 @@ fun BrandedSplashOverlay(
                     text = "${strings.developerLabel}: ${strings.developerName}",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color.White.copy(alpha = 0.9f)
+                    color = Color(0xFFF4F4F5).copy(alpha = 0.9f)
                 )
                 Text(
                     text = strings.institutionName,
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFFE5B85B).copy(alpha = 0.85f)
+                    color = Color(0xFFD8B365).copy(alpha = 0.85f)
                 )
             }
         }

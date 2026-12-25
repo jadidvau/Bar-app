@@ -94,6 +94,7 @@ import com.example.data.UiStrings
 import com.example.model.AppLanguage
 import com.example.model.ExamTrack
 import com.example.model.PerformanceMode
+import com.example.model.ThemeMode
 import com.example.model.AiProvider
 import com.example.ui.components.AiProviderSettingsCard
 import com.example.ui.components.AppLogo
@@ -129,7 +130,8 @@ fun AboutSettingsScreen(
     onSaveProviderKey: (AiProvider, String) -> Unit = { _, _ -> },
     onSaveProviderModel: (AiProvider, String) -> Unit = { _, _ -> },
     onTestProviderConnection: (AiProvider, String, String) -> Unit = { _, _, _ -> },
-    onSaveUserName: (String) -> Unit = {}
+    onSaveUserName: (String) -> Unit = {},
+    onSetThemeMode: (ThemeMode) -> Unit = {}
 ) {
     var pendingResetActId by remember { mutableStateOf<String?>(null) }
     var confirmResetAll by remember { mutableStateOf(false) }
@@ -470,24 +472,42 @@ fun AboutSettingsScreen(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column {
-                                Text(strings.appearanceLabel, style = MaterialTheme.typography.titleSmall)
-                                Text(
-                                    text = if (state.darkMode) strings.darkMode else strings.lightMode,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val isBn = strings.isBn
+                            Text(strings.appearanceLabel, style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                text = when (state.themeMode) {
+                                    ThemeMode.AUTO -> if (isBn) {
+                                        if (state.ambientWeather.isLive) "অটো (সূর্যোদয় ও সূর্যাস্ত অনুযায়ী)" else "অটো (ডিভাইস ও সময় অনুযায়ী)"
+                                    } else {
+                                        if (state.ambientWeather.isLive) "Auto (Live sunrise & sunset)" else "Auto (System & local time)"
+                                    }
+                                    ThemeMode.LIGHT -> strings.lightMode
+                                    ThemeMode.DARK -> strings.darkMode
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilterChip(
+                                    selected = state.themeMode == ThemeMode.AUTO,
+                                    onClick = { onSetThemeMode(ThemeMode.AUTO) },
+                                    label = { Text(if (isBn) "অটো" else "Auto") },
+                                    modifier = Modifier.testTag("settings_theme_auto")
+                                )
+                                FilterChip(
+                                    selected = state.themeMode == ThemeMode.LIGHT,
+                                    onClick = { onSetThemeMode(ThemeMode.LIGHT) },
+                                    label = { Text(if (isBn) "লাইট" else "Light") },
+                                    modifier = Modifier.testTag("settings_theme_light")
+                                )
+                                FilterChip(
+                                    selected = state.themeMode == ThemeMode.DARK,
+                                    onClick = { onSetThemeMode(ThemeMode.DARK) },
+                                    label = { Text(if (isBn) "ডার্ক" else "Dark") },
+                                    modifier = Modifier.testTag("settings_theme_dark")
                                 )
                             }
-                            Switch(
-                                checked = state.darkMode,
-                                onCheckedChange = { onToggleDarkMode() },
-                                modifier = Modifier.testTag("settings_dark_mode_switch")
-                            )
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         Text(strings.languageLabel, style = MaterialTheme.typography.titleSmall)

@@ -215,6 +215,11 @@ fun BarCouncilApp(viewModel: PrepViewModel) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+    LaunchedEffect(systemDark) {
+        viewModel.syncSystemDarkMode(systemDark)
+    }
+
     LaunchedEffect(state.statusMessage) {
         state.statusMessage?.let { msg ->
             snackbarHostState.showSnackbar(msg)
@@ -416,6 +421,7 @@ fun BarCouncilApp(viewModel: PrepViewModel) {
                                                 strings = strings,
                                                 language = state.language,
                                                 darkMode = state.darkMode,
+                                                themeMode = state.themeMode,
                                                 onToggleLanguage = viewModel::toggleLanguage,
                                                 onToggleDarkMode = viewModel::toggleDarkMode
                                             )
@@ -440,6 +446,7 @@ fun BarCouncilApp(viewModel: PrepViewModel) {
                                                     strings = strings,
                                                     onToggleLanguage = viewModel::toggleLanguage,
                                                     onToggleDarkMode = viewModel::toggleDarkMode,
+                                                    onRefreshWeather = { viewModel.refreshAmbientWeather(force = true) },
                                                     onOpenProfileTab = { viewModel.selectTab(AppTab.ABOUT) },
                                                     onOpenTrackSwitcher = { viewModel.setShowTrackSwitcherSheet(true) },
                                                     onOpenBankTab = { viewModel.selectTab(AppTab.BANK) },
@@ -523,7 +530,8 @@ fun BarCouncilApp(viewModel: PrepViewModel) {
                                                     onSaveProviderKey = viewModel::saveProviderApiKey,
                                                     onSaveProviderModel = viewModel::saveProviderModel,
                                                     onTestProviderConnection = viewModel::testActiveProviderConnection,
-                                                    onSaveUserName = viewModel::saveUserDisplayName
+                                                    onSaveUserName = viewModel::saveUserDisplayName,
+                                                    onSetThemeMode = { mode -> viewModel.setThemeMode(mode, showFeedback = true) }
                                                 )
                                             }
                                         }
